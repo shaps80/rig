@@ -128,11 +128,10 @@ func newPicker(r Report, mode pickerMode) menu {
 		choices:   choices,
 	}
 	if manage {
-		ui.onSelect = func(s Selection, id string) {
-			for child := range r.Manifest.required(Selection{id: true}) {
-				s[child] = true
-			}
-		}
+		// Older preferences could exclude installed dependencies. Complete
+		// the draft without changing saved ownership until the user confirms.
+		r.Manifest.includeRequired(choices)
+		ui.onSelect = func(s Selection, _ string) { r.Manifest.includeRequired(s) }
 	}
 	ui.evaluate = func(s Selection) map[string]itemState {
 		reasons := r.Manifest.reasons(s)
@@ -141,7 +140,7 @@ func newPicker(r Report, mode pickerMode) menu {
 			state := itemState{detail: r.Manifest.Tools[id].Description}
 			parents := reasons[id]
 			switch {
-			case len(parents) > 0 && !(manage && r.Found[id]):
+			case len(parents) > 0:
 				state.locked = true
 				state.detail = "Required by " + listNames(parents) + "."
 			case manage:

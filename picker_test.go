@@ -76,21 +76,19 @@ func TestExistingDependencyOwnership(t *testing.T) {
 	if p.rows[p.index].id != "git" {
 		t.Fatal(p.rows)
 	}
-	if p.choices["git"] || p.evaluate(p.choices)["git"].locked {
-		t.Fatal("adopted or locked an existing dependency")
+	state := p.evaluate(p.choices)["git"]
+	if !state.locked || !p.choices["git"] || r.Managed["git"] {
+		t.Fatal("expected a locked dependency in the draft only")
 	}
-	space := tea.KeyMsg{Type: tea.KeySpace}
-	p.Update(space)
-	if !p.choices["git"] || r.Managed["git"] {
-		t.Fatal("management edits should be staged until saved")
+	old := colors
+	defer func() { colors = old }()
+	colors = true
+	if !strings.Contains(p.itemLine(p.index, 60, state), "\x1b[2m[✓]\x1b[0m") {
+		t.Fatal("expected dim checkbox")
 	}
-	p.Update(space)
-	if p.choices["git"] || !p.choices["tig"] {
-		t.Fatal("releasing Git should preserve Tig")
-	}
-	r.Found["git"] = false
-	if !p.evaluate(p.choices)["git"].locked {
-		t.Fatal("missing dependency should be locked")
+	p.Update(tea.KeyMsg{Type: tea.KeySpace})
+	if !p.choices["git"] {
+		t.Fatal("toggled locked Git")
 	}
 }
 
@@ -180,8 +178,19 @@ func TestManageTree(t *testing.T) {
 		if !p.choices[id] || r.Managed[id] {
 			t.Fatalf("unexpected ownership for %s", id)
 		}
-		if got := p.evaluate(p.choices)[id].detail; got != "Installed • Managed" {
-			t.Fatal(got)
+		state := p.evaluate(p.choices)[id]
+		if id == "lazyvim" {
+			if state.locked || state.detail != "Installed • Managed" {
+				t.Fatal(state)
+			}
+		} else {
+			if !state.locked || state.detail != "Required by LazyVim." {
+				t.Fatal(state)
+			}
+			toggle(id)
+			if !p.choices[id] {
+				t.Fatalf("toggled locked %s", id)
+			}
 		}
 	}
 	if p.choices["tig"] {
@@ -193,8 +202,18 @@ func TestManageTree(t *testing.T) {
 		t.Fatal("lost shared dependency")
 	}
 	toggle("git")
-	if p.choices["git"] || !p.choices["tig"] {
-		t.Fatal("cannot opt out of managing installed Git")
+	if !p.choices["git"] {
+		t.Fatal("Git should remain locked")
+	}
+	toggle("lazy")
+	toggle("git")
+	if !p.choices["git"] {
+		t.Fatal("Tig still requires Git")
+	}
+	toggle("tig")
+	toggle("git")
+	if p.choices["git"] {
+		t.Fatal("Git should unlock once every parent is deselected")
 	}
 	if !strings.Contains(ansi.Strip(p.View()), "Installed • Unmanaged\n\n\n  ↑↓") {
 		t.Fatal(p.View())

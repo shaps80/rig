@@ -118,6 +118,12 @@ func (m Manifest) required(s Selection) map[string]string {
 	}
 	return locked
 }
+func (m Manifest) includeRequired(s Selection) {
+	for id := range m.required(s) {
+		s[id] = true
+	}
+}
+
 func home() string {
 	h, err := os.UserHomeDir()
 	if err != nil {

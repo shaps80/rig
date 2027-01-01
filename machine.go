@@ -200,6 +200,7 @@ func inspect(q Request) (Report, error) {
 			if q.Command != "tools manage" {
 				return r, fmt.Errorf("invalid ownership request")
 			}
+			m.includeRequired(q.Ownership)
 			return r, m.saveChoices(q.Ownership, "managed")
 		}
 		if q.Save != nil {
