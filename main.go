@@ -390,6 +390,15 @@ func run(args []string) error {
 		if e := decode(args[1], &q); e != nil {
 			return e
 		}
+		if q.Stream && q.Download != nil {
+			last := -1
+			q.progress = func(v float64) {
+				if pct := int(v * 100); pct != last {
+					fmt.Printf("RIGP:%d\n", pct)
+					last = pct
+				}
+			}
+		}
 		report, e := inspect(q)
 		if e != nil {
 			report.Problem = e.Error()

@@ -68,7 +68,7 @@ func (p packageRef) downloadCommand(ctx context.Context, dir string) (*exec.Cmd,
 	return cmd, nil
 }
 
-func (p packageRef) download() error {
+func (p packageRef) download(progress progressFunc) error {
 	dir := filepath.Join(stateDir(), "dryrun", p.Manager)
 	if p.Manager == "winget" {
 		dir = filepath.Join(dir, p.Name)
@@ -82,7 +82,7 @@ func (p packageRef) download() error {
 	if err != nil {
 		return err
 	}
-	output, err := cmd.CombinedOutput()
+	output, err := runTransfer(cmd, p.Manager, progress)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

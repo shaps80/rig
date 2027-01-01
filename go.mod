@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/x/ansi v0.10.1
+	github.com/creack/pty v1.1.24
 	github.com/pelletier/go-toml/v2 v2.4.3
 	golang.org/x/mod v0.44.0
 	golang.org/x/term v0.49.0

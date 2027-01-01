@@ -99,8 +99,8 @@ func runDownloads(host Machine, r Report) error {
 		if animated() && done+failed+skipped > 0 {
 			fmt.Println()
 		}
-		err := withProgress(label, func(progressFunc) error {
-			reply, err := host.query(Request{Command: "install", DryRun: true, Download: &s})
+		err := withProgress(label, func(progress progressFunc) error {
+			reply, err := host.query(Request{Command: "install", DryRun: true, Download: &s, progress: progress})
 			if err == nil && !reply.Downloaded {
 				return fmt.Errorf("download not confirmed")
 			}

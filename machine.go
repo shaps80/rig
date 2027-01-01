@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -73,9 +74,9 @@ func machines() []Machine {
 	return list
 }
 func (m Machine) run(args ...string) (string, error) {
-	return m.runFor(190, args...)
+	return m.runFor(190, nil, args...)
 }
-func (m Machine) runFor(seconds int, args ...string) (string, error) {
+func (m Machine) runFor(seconds int, progress progressFunc, args ...string) (string, error) {
 	call := func(t int, opts ...string) (string, error) {
 		return rex(time.Duration(t)*time.Second, append([]string{"-S", m.Label}, opts...)...)
 	}
@@ -98,8 +99,32 @@ func (m Machine) runFor(seconds int, args ...string) (string, error) {
 	}
 	id := session.ID
 	b := session.Windows[0].Blocks[0]
-	_, waitErr := call(seconds+10, "wait", "-s", id, "--for", fmt.Sprintf("%ds", seconds), b)
-	output, err := call(10, "capture", "-s", id, "-b", b, "--trim", "--unwrap")
+	capture := func() (string, error) { return call(10, "capture", "-s", id, "-b", b, "--trim", "--unwrap") }
+	wait := func() error {
+		_, err := call(seconds+10, "wait", "-s", id, "--for", fmt.Sprintf("%ds", seconds), b)
+		return err
+	}
+	var waitErr error
+	if progress == nil {
+		waitErr = wait()
+	} else {
+		done := make(chan error, 1)
+		go func() { done <- wait() }()
+		timer := time.NewTicker(250 * time.Millisecond)
+		defer timer.Stop()
+	watching:
+		for {
+			select {
+			case waitErr = <-done:
+				break watching
+			case <-timer.C:
+				if raw, err := capture(); err == nil {
+					readWorkerProgress(raw, progress)
+				}
+			}
+		}
+	}
+	output, err := capture()
 	if err != nil {
 		return "", err
 	}
@@ -172,6 +197,8 @@ type Request struct {
 	Upgrade   string
 	DryRun    bool
 	Download  *packageStep
+	Stream    bool `json:",omitempty"`
+	progress  progressFunc
 }
 type Report struct {
 	OS, Arch, Version string
@@ -227,7 +254,7 @@ func inspect(q Request) (Report, error) {
 			if q.Download != nil {
 				for _, step := range installationPlan(r) {
 					if step == *q.Download && step.Blocked == "" {
-						err := step.Package.download()
+						err := step.Package.download(q.progress)
 						return Report{Downloaded: err == nil}, err
 					}
 				}
@@ -260,6 +287,7 @@ func (m Machine) query(q Request) (Report, error) {
 		return inspect(q)
 	}
 	var r Report
+	q.Stream = q.progress != nil
 	token := encode(q)
 	var raw string
 	var err error
@@ -268,10 +296,10 @@ func (m Machine) query(q Request) (Report, error) {
 		seconds = int(downloadTimeout/time.Second) + 15
 	}
 	if m.Windows {
-		raw, err = m.runFor(seconds, ps(`& "$HOME\.local\bin\rig.exe" __worker `+token)...)
+		raw, err = m.runFor(seconds, q.progress, ps(`& "$HOME\.local\bin\rig.exe" __worker `+token)...)
 	} else {
 		// Rex direct sessions have a minimal PATH. Include common user and package locations.
-		raw, err = m.runFor(seconds, "/bin/sh", "-c", `export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.swiftly/bin:$PATH"; exec "$HOME/.local/bin/rig" __worker `+token)
+		raw, err = m.runFor(seconds, q.progress, "/bin/sh", "-c", `export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.swiftly/bin:$PATH"; exec "$HOME/.local/bin/rig" __worker `+token)
 	}
 	if err != nil {
 		return r, err
@@ -287,4 +315,15 @@ func (m Machine) query(q Request) (Report, error) {
 		return r, fmt.Errorf("%s", r.Problem)
 	}
 	return r, nil
+}
+
+func readWorkerProgress(raw string, progress progressFunc) {
+	if i := strings.LastIndex(raw, "RIGP:"); i >= 0 {
+		fields := strings.Fields(raw[i+5:])
+		if len(fields) > 0 {
+			if n, err := strconv.Atoi(fields[0]); err == nil && n >= 0 && n <= 100 {
+				progress(float64(n) / 100)
+			}
+		}
+	}
 }
