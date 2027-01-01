@@ -167,7 +167,7 @@ func TestToolReports(t *testing.T) {
 		}
 	}
 	status := renderOutput(t, func() { showEnvironment(decoded) })
-	if !strings.Contains(status, "↑ Rex 1.1.0-preview.4 → 1.1.0-preview.5 • cached") || !strings.Contains(status, "Update check unavailable • GitHub CLI") || strings.Contains(status, "Sample User") {
+	if !strings.Contains(status, "↑ Rex  1.1.0-preview.4 → 1.1.0-preview.5 • cached") || !strings.Contains(status, "Update check unavailable • GitHub CLI") || strings.Contains(status, "Sample User") {
 		t.Fatal(status)
 	}
 	doctor := renderOutput(t, func() { showDiagnostics(decoded) })
@@ -188,7 +188,24 @@ func TestCustomCommandsAreLookupOnly(t *testing.T) {
 
 func TestNarrowComparison(t *testing.T) {
 	v := ToolVersion{Installed: "1.1.0-preview.4", Latest: "1.1.0-preview.5"}
-	if got := versionChange("Rex", v, 32); got != "Rex 1.1.0-preview.4\n→ 1.1.0-preview.5" {
+	if got := versionChange("Rex", v, 32, 3, 0); got != "Rex  1.1.0-preview.4\n     → 1.1.0-preview.5" {
+		t.Fatal(got)
+	}
+}
+
+func TestUpdateColumns(t *testing.T) {
+	r := Report{OS: "darwin", Manifest: Manifest{Tools: map[string]Tool{
+		"a": {Name: "Git"}, "b": {Name: "GitHub CLI"}, "c": {Name: "Long name without an update"},
+	}}, Found: map[string]bool{"a": true, "b": true, "c": true}, Versions: map[string]ToolVersion{
+		"a": {Installed: "2.3.0", Latest: "2.4.0"}, "b": {Installed: "2.107.0", Latest: "2.108.0"}, "c": {Installed: "1.0", Latest: "1.0"},
+	}}
+	got := renderOutput(t, func() { showToolUpdates(r) })
+	if !strings.Contains(got, "↑ Git         2.3.0   → 2.4.0\n  ↑ GitHub CLI  2.107.0 → 2.108.0") {
+		t.Fatal(got)
+	}
+	r.Manifest.Tools["b"] = Tool{Name: "界" + strings.Repeat("x", 25)}
+	got = renderOutput(t, func() { showToolUpdates(r) })
+	if !strings.Contains(got, "界"+strings.Repeat("x", 17)+"…  2.107.0") {
 		t.Fatal(got)
 	}
 }
