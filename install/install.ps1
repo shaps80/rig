@@ -34,5 +34,11 @@
         }
         $env:Path = "$dir;" + $env:Path
     }
-    Write-Host "Run & '$dest' install to get started."
+    $command = Get-Command rig -ErrorAction SilentlyContinue
+    if ($command -and $command.Path -eq $dest) {
+        Write-Host "Run 'rig install' to get started."
+    } else {
+        Write-Host "To get started, run"
+        Write-Host "  & '$($dest.Replace("'", "''"))' install"
+    }
 }

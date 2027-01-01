@@ -1,4 +1,4 @@
-# Phase 1 example environment. Providers describe intent only.
+# Example developer environment.
 schema = 1
 name = "rigenv"
 

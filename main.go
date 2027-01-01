@@ -10,7 +10,7 @@ import (
 
 const help = `Rig • developer environments
 
-  rig install [machine] [--silent]    Set up Rig and review tool choices
+  rig install [machine] [--silent]    Select tools for a machine
   rig tools [machine|all]             List the environment and detected tools
   rig status [machine|all]            Check Rig and local requirements
   rig doctor [machine|all]            Inspect the setup
@@ -18,8 +18,8 @@ const help = `Rig • developer environments
   rig update self [machine|all]       Update only Rig
   rig sync [machine|all]              Preview dependency checks
 
-Use local for this machine, or a Rex host label. Omit to choose interactively.
-Phase 1 saves preferences only. Environment tools and configs stay untouched.`
+Use local for this machine or a Rex host label for another machine.
+Omit the machine to choose interactively.`
 
 type options struct {
 	command, target string
@@ -149,7 +149,7 @@ func requirements(r Report) int {
 }
 func review(host Machine, r Report, silent bool) error {
 	if !silent && interactive {
-		m := menu{title: r.Manifest.Name + " • Select tools (preferences only)", rows: toolRows(r.Manifest), report: &r}
+		m := menu{title: r.Manifest.Name + " • Select tools", rows: toolRows(r.Manifest), report: &r}
 		_, ok, err := m.run()
 		if !ok {
 			return err
@@ -167,7 +167,7 @@ func review(host Machine, r Report, silent bool) error {
 		return err
 	}
 	line("✓", "Selections saved on "+host.name())
-	line("○", "Preview only · no environment tools installed or updated")
+	line("○", "Installed tools unchanged")
 	return nil
 }
 func process(o options, host Machine) error {
@@ -211,7 +211,6 @@ func process(o options, host Machine) error {
 		line("✓", "Manifest and dependency graph · "+r.Manifest.Name)
 		line("✓", "Rig "+r.Version)
 		requirements(r)
-		line("○", "Full diagnostics coming in Phase 2")
 	case "sync":
 		if requirements(r) > 0 {
 			line("!", "Sync blocked · run 'rig update' to review dependencies")

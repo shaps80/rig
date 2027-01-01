@@ -59,4 +59,8 @@ if [ -z "${RIG_BIN_DIR:-}" ]; then
       fi ;;
   esac
 fi
-echo "Run $run install to get started."
+if [ "$run" = rig ]; then
+  echo "Run 'rig install' to get started."
+else
+  printf 'To get started, run\n  %s install\n' "$run"
+fi
