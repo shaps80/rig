@@ -45,7 +45,7 @@ Installation choices and management preferences are saved separately on each mac
 | `rig status` | Check for Rig and tool updates, new tools and missing dependencies. |
 | `rig doctor` | Validate the manifest, check dependencies and inspect Git identity and GitHub sign-in. |
 | `rig update` | Update Rig and review tool selections and available releases. |
-| `rig update self` | Check and update only the Rig executable, with approval. |
+| `rig update self` | Update only the Rig executable. |
 | `rig sync` | Check whether dependencies are ready for sync. |
 | `rig --version` | Print the installed Rig version. |
 
@@ -70,7 +70,7 @@ rig tools local
 rig update self all
 ```
 
-Replace `My Laptop` with a connected Rex host. Rig uses temporary Rex sessions for the requested commands. The target downloads its own build over HTTPS and saves its own selections. Only `install` bootstraps a missing Rig. It accepts one target at a time. Other environment commands accept `all` and continue past unreachable machines. Approve updates separately for each target.
+Replace `My Laptop` with a connected Rex host. Rig uses temporary Rex sessions for the requested commands. The target downloads its own build over HTTPS and saves its own selections. Only `install` bootstraps a missing Rig. It accepts one target at a time. Other environment commands accept `all` and continue past unreachable machines. Both `rig update` and `rig update self` apply available Rig updates on the selected machines without further confirmation.
 
 ## Manifest and state
 

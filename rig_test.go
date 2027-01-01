@@ -153,3 +153,27 @@ func TestRemoteReportRoundTrip(t *testing.T) {
 		t.Fatal("lost remote selections")
 	}
 }
+
+func TestSelfUpdateWithoutPrompt(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	oldURL, oldVersion, oldInteractive := releases, version, interactive
+	defer func() { releases, version, interactive = oldURL, oldVersion, oldInteractive }()
+	version = "v0.1.0"
+	// Stop at checksum verification so the test executable is never replaced.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/latest/download/checksums.txt" {
+			fmt.Fprintf(w, "# v0.1.1\n%064d  %s\n", 0, asset())
+			return
+		}
+		w.Write([]byte("invalid download"))
+	}))
+	defer srv.Close()
+	releases = srv.URL
+	for _, tty := range []bool{false, true} {
+		interactive = tty
+		err := process(options{command: "update self"}, Machine{})
+		if err == nil || err.Error() != "checksum mismatch" {
+			t.Fatalf("interactive=%t: %v", tty, err)
+		}
+	}
+}

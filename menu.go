@@ -37,7 +37,7 @@ type itemState struct {
 	detail, description string
 }
 type menu struct {
-	title, comparison    string
+	title                string
 	rows                 []row
 	summaries            []summary
 	index, width, height int
@@ -174,9 +174,6 @@ func (m menu) View() string {
 	var lines []string
 	if m.evaluate != nil {
 		lines = append(lines, "")
-	}
-	if m.comparison != "" {
-		lines = append(lines, m.comparison, "")
 	}
 	if m.title != "" {
 		lines = append(lines, paint("1", m.title), "")

@@ -104,8 +104,7 @@ func (r Release) newer(v string) bool {
 	return stable(v) && stable(r.Version) && semver.Compare(r.Version, v) > 0
 }
 
-// Re-read the release on the target. Never install a different version from
-// the one approved, even if another release appeared during the prompt.
+// Verify the target still sees the same release before replacing its binary.
 func upgrade(want string) error {
 	r, err := latest(8 * time.Second)
 	if err != nil {

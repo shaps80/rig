@@ -289,31 +289,19 @@ func process(o options, host Machine) error {
 			line("○", "Sync preview • no configurations changed")
 		}
 	case "update", "update self":
-		if !newer || !r.Live || !interactive {
-			showRig(r)
+		if newer && r.Live {
+			if _, err := host.query(Request{Upgrade: r.Release.Version}); err != nil {
+				return err
+			}
+			line("✓", "Updated Rig to "+r.Release.Version)
+			if o.command == "update" {
+				return resume(host)
+			}
+			return nil
 		}
+		showRig(r)
 		if !r.Live {
 			line("!", "Unable to verify current release • no update applied")
-		}
-		if newer && r.Live {
-			if !interactive {
-				return fmt.Errorf("approval requires an interactive terminal")
-			}
-			i, ok, e := (menu{comparison: comparison(r), rows: []row{{label: "Update"}, {label: "Skip"}}}).run()
-			if e != nil || !ok {
-				return e
-			}
-			if i == 0 {
-				if _, e := host.query(Request{Upgrade: r.Release.Version}); e != nil {
-					return e
-				}
-				line("✓", "Updated Rig to "+r.Release.Version)
-				if o.command == "update" {
-					return resume(host)
-				}
-				return nil
-			}
-			fmt.Println("  " + comparison(r))
 		}
 		if o.command == "update" {
 			if err := review(host, r, false); err != nil {
