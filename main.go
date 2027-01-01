@@ -226,7 +226,7 @@ func review(host Machine, r Report, silent bool) error {
 	if _, err := host.query(Request{Command: "install", Save: r.Selected}); err != nil {
 		return err
 	}
-	line("✓", "Selections saved on "+host.name())
+	line("✓", "Saved")
 	line("○", "Installed tools unchanged")
 	return nil
 }
@@ -265,7 +265,7 @@ func process(o options, host Machine) error {
 		if _, err = host.query(Request{Command: o.command, Ownership: ownership}); err != nil {
 			return err
 		}
-		line("✓", "Management preferences saved on "+host.name())
+		line("✓", "Saved")
 	case "install":
 		if !silent {
 			line("✓", "Rig "+r.Version)
