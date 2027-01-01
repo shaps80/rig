@@ -212,7 +212,7 @@ func inspect(q Request) (Report, error) {
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)
-		if q.Command == "tools" || q.Command == "status" || q.Command == "doctor" {
+		if q.Command == "tools" || q.Command == "status" || q.Command == "doctor" || q.Command == "update" {
 			done := make(chan struct{})
 			go func() { r.Release, r.Live = currentRelease(q.Command != "tools"); close(done) }()
 			r.inspectTools(paths, q.Command)

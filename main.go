@@ -181,8 +181,7 @@ func showEnvironment(r Report) bool {
 	for _, name := range added {
 		line("○", "New • "+name)
 	}
-	showToolUpdates(r)
-	return missing+len(added) > 0
+	return showToolUpdates(r) || missing+len(added) > 0
 }
 
 func missingRequirements(r Report, required map[string][]string) int {
@@ -317,7 +316,12 @@ func process(o options, host Machine) error {
 			fmt.Println("  " + comparison(r))
 		}
 		if o.command == "update" {
-			return review(host, r, false)
+			if err := review(host, r, false); err != nil {
+				return err
+			}
+			if showToolUpdates(r) {
+				fmt.Println("\n  " + wrapped("Update these tools with their package manager or installer.", contentWidth(), 2))
+			}
 		}
 	}
 	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {

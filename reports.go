@@ -72,12 +72,12 @@ func versionChange(name string, v ToolVersion, width, nameWidth int) string {
 	return from + "\n" + strings.Repeat(" ", nameWidth+2) + to
 }
 
-func showToolUpdates(r Report) {
+func showToolUpdates(r Report) bool {
 	if r.Versions == nil {
 		if len(r.Found) > 0 && stable(r.Version) && r.Version != version {
 			line("?", "Tool versions unavailable")
 		}
-		return
+		return false
 	}
 	var unknown []string
 	cached := 0
@@ -126,6 +126,7 @@ func showToolUpdates(r Report) {
 	} else if len(unknown) > 0 {
 		line("?", wrapped("Update check unavailable • "+strings.Join(unknown, ", "), contentWidth()-2, 4))
 	}
+	return len(updates) > 0
 }
 
 func showAccounts(r Report) {

@@ -162,7 +162,7 @@ func checkTool(id, local string, old ToolVersion, lookup func(string, string) st
 }
 
 func (r *Report) inspectTools(paths map[string]string, command string) {
-	live := command == "status"
+	live := command == "status" || command == "update"
 	cacheName := r.Manifest.Name + "-versions.json"
 	var old map[string]ToolVersion
 	if live {

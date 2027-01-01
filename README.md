@@ -44,7 +44,7 @@ Installation choices and management preferences are saved separately on each mac
 | `rig tools manage` | Choose which tools Rig manages. |
 | `rig status` | Check for Rig and tool updates, new tools and missing dependencies. |
 | `rig doctor` | Validate the manifest, check dependencies and inspect Git identity and GitHub sign-in. |
-| `rig update` | Review a Rig update and tool selections. |
+| `rig update` | Update Rig and review tool selections and available releases. |
 | `rig update self` | Check and update only the Rig executable, with approval. |
 | `rig sync` | Check whether dependencies are ready for sync. |
 | `rig --version` | Print the installed Rig version. |

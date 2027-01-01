@@ -81,3 +81,21 @@ func TestEnvironmentStatus(t *testing.T) {
 	r.Found["tig"] = false
 	check(true, "1 tool disabled", "New • GitHub CLI")
 }
+
+func TestToolUpdateHint(t *testing.T) {
+	r := Report{OS: "darwin", Version: "v0.1.0", Release: Release{Version: "v0.1.0"}, Live: true,
+		Manifest: Manifest{Tools: map[string]Tool{"fd": {Name: "fd"}}}, Found: map[string]bool{"fd": true}, Versions: map[string]ToolVersion{}}
+	const hint = "Run 'rig update' to review changes.\n"
+	for _, latest := range []string{"", "1.0.0", "1.1.0"} {
+		r.Versions["fd"] = ToolVersion{Installed: "1.0.0", Latest: latest}
+		out := renderOutput(t, func() { showReport(r, showEnvironment) })
+		if strings.HasSuffix(out, hint) != (latest == "1.1.0") {
+			t.Fatal(out)
+		}
+	}
+	r.Release.Version = "v0.1.1"
+	out := renderOutput(t, func() { showReport(r, showEnvironment) })
+	if strings.Count(out, hint) != 1 {
+		t.Fatal(out)
+	}
+}
