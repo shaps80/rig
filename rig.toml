@@ -1,0 +1,86 @@
+# Phase 1 example environment. Providers describe intent only.
+schema = 1
+name = "rigenv"
+
+[tools.git]
+name = "Git"
+description = "Version control"
+command = "git"
+providers = { darwin = "brew:git", linux = "apt:git", windows = "winget:Git.Git" }
+
+[tools.gh]
+name = "GitHub CLI"
+description = "GitHub from the terminal"
+command = "gh"
+providers = { darwin = "brew:gh", windows = "winget:GitHub.cli" }
+
+[tools.lazyvim]
+name = "LazyVim"
+description = "Neovim distribution and editor configuration"
+config = "nvim"
+dependencies = ["neovim", "lazy", "rg", "fd"]
+
+[tools.neovim]
+name = "Neovim"
+command = "nvim"
+description = "Terminal text editor"
+providers = { darwin = "brew:neovim", linux = "apt:neovim", windows = "winget:Neovim.Neovim" }
+
+[tools.lazy]
+name = "lazy.nvim"
+description = "Neovim plugin manager"
+dependencies = ["git", "neovim"]
+
+[tools.rg]
+name = "ripgrep"
+command = "rg"
+description = "Search file contents"
+
+[tools.fd]
+name = "fd"
+command = "fd"
+description = "Find files by name"
+
+[tools.tig]
+name = "Tig"
+description = "Interactive Git browser"
+command = "tig"
+dependencies = ["git"]
+config = "tig"
+
+[tools.rex]
+name = "Rex"
+description = "Terminal and remote machine access"
+command = "rex"
+config = "rex"
+
+[tools.swiftly]
+name = "Swiftly"
+description = "Swift toolchain manager"
+command = "swiftly"
+platforms = ["darwin", "linux"]
+
+[tools.swift]
+name = "Swift"
+description = "Swift compiler and tools"
+command = "swift"
+dependencies = ["swiftly"]
+platforms = ["darwin", "linux"]
+
+[tools.c3]
+name = "C3"
+description = "C3 compiler and standard library"
+command = "c3c"
+
+[tools.zsh]
+name = "Zsh"
+description = "Interactive shell"
+command = "zsh"
+platforms = ["linux", "darwin"]
+config = "zsh"
+
+[tools.omz]
+name = "Oh My Zsh"
+description = "Shell plugins and themes"
+dependencies = ["zsh", "git"]
+platforms = ["linux", "darwin"]

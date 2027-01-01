@@ -1,0 +1,325 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+const help = `Rig • developer environments
+
+  rig install [machine] [--silent]    Set up Rig and review tool choices
+  rig tools [machine|all]             List the environment and detected tools
+  rig status [machine|all]            Check Rig and local requirements
+  rig doctor [machine|all]            Inspect the setup
+  rig update [machine|all]            Review Rig updates and tool choices
+  rig update self [machine|all]       Update only Rig
+  rig sync [machine|all]              Preview dependency checks
+
+Use local for this machine, or a Rex host label. Omit to choose interactively.
+Phase 1 saves preferences only. Environment tools and configs stay untouched.`
+
+type options struct {
+	command, target string
+	silent          bool
+}
+
+func parseArgs(args []string) (options, error) {
+	var o options
+	if len(args) == 0 {
+		return o, nil
+	}
+	o.command = args[0]
+	switch o.command {
+	case "install", "tools", "status", "sync", "doctor":
+	case "update":
+		if len(args) > 1 && args[1] == "self" {
+			o.command = "update self"
+			args = args[1:]
+		}
+	default:
+		return o, fmt.Errorf("unknown command %q · see rig help", o.command)
+	}
+	for _, a := range args[1:] {
+		if a == "--silent" && o.command == "install" {
+			o.silent = true
+			continue
+		}
+		if o.target != "" || strings.HasPrefix(a, "-") {
+			return o, fmt.Errorf("unexpected argument %q", a)
+		}
+		o.target = a
+	}
+	if o.command == "install" && strings.EqualFold(o.target, "all") {
+		return o, fmt.Errorf("install targets one machine at a time")
+	}
+	if o.silent && o.target == "" {
+		o.target = "local"
+	}
+	return o, nil
+}
+func age(t time.Time) string {
+	if t.IsZero() {
+		return "No cached release information"
+	}
+	d := time.Since(t)
+	if d < time.Minute {
+		return "Last checked less than a minute ago"
+	}
+	count, unit := int(d.Minutes()), "minute"
+	if d >= time.Hour {
+		count, unit = int(d.Hours()), "hour"
+	}
+	if count != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("Last checked %d %s ago", count, unit)
+}
+func line(mark, text string) { fmt.Println("  " + icon(mark) + " " + text) }
+func header(host Machine, r Report) {
+	platform := map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux"}[r.OS]
+	arch := map[string]string{"amd64": "x86_64", "arm64": "ARM64"}[r.Arch]
+	if r.OS == "darwin" && r.Arch == "arm64" {
+		arch = "Apple Silicon"
+	}
+	fmt.Printf("\n  %s • %s • %s\n", paint("1", host.name()), platform, arch)
+}
+func showRig(r Report) {
+	if r.Live {
+		fmt.Println("  " + paint("2", "Last checked just now"))
+	} else {
+		fmt.Println("  " + paint("32", age(r.Release.Checked)))
+	}
+	fmt.Println()
+	switch {
+	case !stable(r.Version):
+		line("○", "Rig · development build")
+	case r.Release.newer(r.Version):
+		line("↑", "Rig  "+r.Version+" → "+r.Release.Version)
+	case !stable(r.Release.Version):
+		line("!", "Rig  "+r.Version+" · latest version unknown")
+	case !r.Live:
+		line("○", "Rig  "+r.Version+" · cached latest "+r.Release.Version)
+	default:
+		line("✓", "Rig  "+r.Version+" · latest stable "+r.Release.Version)
+	}
+}
+func toolState(r Report, id string, required map[string]string) (string, string) {
+	if !r.Manifest.supported(id, r.OS) {
+		return "◇", "Unsupported"
+	}
+	if _, ok := r.Selected[id]; !ok && required[id] == "" {
+		return "○", "New"
+	}
+	if !r.Selected[id] && required[id] == "" {
+		return "○", "Disabled"
+	}
+	if r.Found[id] {
+		return "✓", "Detected"
+	}
+	if required[id] != "" {
+		return "!", "Missing"
+	}
+	return "○", "Not detected"
+}
+func showTools(r Report) {
+	fmt.Printf("\n    %-16s %-15s %s\n", "TOOL", "STATUS", "DESCRIPTION")
+	required := r.Manifest.required(r.Selected)
+	for _, id := range r.Manifest.ids() {
+		t := r.Manifest.Tools[id]
+		mark, status := toolState(r, id, required)
+		line(mark, fmt.Sprintf("%-16s %-15s %s", t.Name, status, t.Description))
+	}
+}
+func requirements(r Report) int {
+	required := r.Manifest.required(r.Selected)
+	count := 0
+	for _, id := range r.Manifest.ids() {
+		if parent := required[id]; parent != "" && !r.Found[id] {
+			line("!", r.Manifest.Tools[id].Name+" · required by "+r.Manifest.Tools[parent].Name)
+			count++
+		}
+	}
+	if count == 0 {
+		line("✓", "Selected dependencies detected")
+	}
+	return count
+}
+func review(host Machine, r Report, silent bool) error {
+	if !silent && interactive {
+		m := menu{title: r.Manifest.Name + " • Select tools (preferences only)", rows: toolRows(r.Manifest), report: &r}
+		_, ok, err := m.run()
+		if !ok {
+			return err
+		}
+	} else if !silent {
+		showTools(r)
+		return nil
+	}
+	for id := range r.Manifest.Tools {
+		if _, ok := r.Selected[id]; !ok {
+			r.Selected[id] = false
+		}
+	}
+	if _, err := host.query(Request{Command: "install", Save: r.Selected}); err != nil {
+		return err
+	}
+	line("✓", "Selections saved on "+host.name())
+	line("○", "Preview only · no environment tools installed or updated")
+	return nil
+}
+func process(o options, host Machine) error {
+	if err := host.connect(o.command == "install"); err != nil {
+		return err
+	}
+	r, err := host.query(Request{Command: o.command})
+	if err != nil {
+		return err
+	}
+	silent := o.silent
+	if !silent {
+		header(host, r)
+	}
+	newer := r.Release.newer(r.Version)
+	switch o.command {
+	case "status":
+		showRig(r)
+		fmt.Printf("\n  %s • %d tools\n", r.Manifest.Name, len(r.Manifest.Tools))
+		missing := requirements(r)
+		changes := 0
+		for _, id := range r.Manifest.ids() {
+			if _, known := r.Selected[id]; !known {
+				line("○", "New · "+r.Manifest.Tools[id].Name)
+				changes++
+			}
+		}
+		if newer || missing+changes > 0 {
+			fmt.Println("\n  Run 'rig update' to review changes.")
+		}
+	case "tools":
+		showTools(r)
+	case "install":
+		if !silent {
+			line("✓", "Rig "+r.Version)
+		}
+		if err := review(host, r, silent); err != nil {
+			return err
+		}
+	case "doctor":
+		line("✓", "Manifest and dependency graph · "+r.Manifest.Name)
+		line("✓", "Rig "+r.Version)
+		requirements(r)
+		line("○", "Full diagnostics coming in Phase 2")
+	case "sync":
+		if requirements(r) > 0 {
+			line("!", "Sync blocked · run 'rig update' to review dependencies")
+		} else {
+			line("○", "Sync preview · no configurations changed")
+		}
+	case "update", "update self":
+		showRig(r)
+		if !r.Live {
+			line("!", "Unable to verify current release · no update applied")
+		}
+		if newer && r.Live {
+			if !interactive {
+				return fmt.Errorf("approval requires an interactive terminal")
+			}
+			i, ok, e := (menu{title: "Update Rig on " + host.name() + " to " + r.Release.Version + "?", rows: []row{{label: "Skip"}, {label: "Update Rig"}}}).run()
+			if e != nil || !ok {
+				return e
+			}
+			if i == 1 {
+				if _, e := host.query(Request{Upgrade: r.Release.Version}); e != nil {
+					return e
+				}
+				line("✓", "Updated Rig to "+r.Release.Version)
+				if o.command == "update" {
+					return resume(host)
+				}
+				return nil
+			}
+		}
+		if o.command == "update" {
+			return review(host, r, false)
+		}
+	}
+	if o.command != "status" && !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
+		line("↑", "Rig "+r.Release.Version+" available · run 'rig update self'")
+	}
+	return nil
+}
+func run(args []string) error {
+	if len(args) == 0 {
+		fmt.Println(help)
+		return nil
+	}
+	switch args[0] {
+	case "help", "--help", "-h":
+		fmt.Println(help)
+		return nil
+	case "version", "--version", "-v":
+		fmt.Println("rig", version)
+		return nil
+	case "__refresh":
+		_ = saveJSON("attempt.json", time.Now())
+		currentRelease(true)
+		return nil
+	case "__worker":
+		if len(args) != 2 {
+			return fmt.Errorf("invalid request")
+		}
+		var q Request
+		if e := decode(args[1], &q); e != nil {
+			return e
+		}
+		report, e := inspect(q)
+		if e != nil {
+			report.Problem = e.Error()
+		}
+		fmt.Println("RIG1:" + encode(report))
+		return nil
+	}
+	o, err := parseArgs(args)
+	if err != nil {
+		return err
+	}
+	list, err := targets(o.command, o.target)
+	if err != nil {
+		return err
+	}
+	failures := 0
+	for _, host := range list {
+		if e := process(o, host); e != nil {
+			fmt.Fprintf(os.Stderr, "  %s %s · %v\n", icon("✗"), host.name(), e)
+			failures++
+		}
+	}
+	if failures > 0 {
+		return fmt.Errorf("%d machine(s) could not complete the request", failures)
+	}
+	return nil
+}
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "rig:", err)
+		os.Exit(1)
+	}
+}
+
+// Continue with the just-installed CLI so it can read newer manifest schemas.
+func resume(host Machine) error {
+	target := host.Label
+	if host.local() {
+		target = "local"
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, "update", target)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
