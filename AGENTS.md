@@ -18,7 +18,7 @@ Use the closest existing command as the reference. Extend shared renderers when 
 
 ### Interactive menus
 
-- Reuse `menu`, `keyHints` and `checklistFooter`. Default to This Machine in the machine picker. Keep the chevron dim and indent checkboxes with their dependency level.
+- Reuse `menu`, `keyHints` and `checklistFooter`. Default to This Machine in the machine picker. Keep the chevron dim. In single-select lists, use foreground for the active label and dim all other rows. Indent checkboxes with their dependency level.
 - Selecting a parent selects its dependencies. Dim locked checkboxes and keep rows navigable so users can inspect why they are required. Prevent toggling until all requiring parents are deselected.
 - Keep the footer visible as the list scrolls. Show the description, then state or lock reason, then a blank line before key hints. Use foreground arrows and lowercase key names with dim action labels.
 

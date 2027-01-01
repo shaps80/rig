@@ -109,7 +109,11 @@ func (m menu) itemLine(i, width int, state itemState) string {
 		}
 		prefix += paint("2", branch) + box + " "
 	}
-	return ansi.Truncate(prefix+item.label, width, "…")
+	text := ansi.Truncate(prefix+item.label, width, "…")
+	if m.evaluate == nil && i != m.index {
+		return paint("2", text)
+	}
+	return text
 }
 func (m menu) summaryLines(w int) []string {
 	var lines []string

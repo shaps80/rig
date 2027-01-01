@@ -260,3 +260,34 @@ func TestDividerWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestSingleSelectFocus(t *testing.T) {
+	old := colors
+	defer func() { colors = old }()
+	colors = true
+	m := menu{rows: []row{{label: "Update"}, {label: "Skip"}}}
+	for _, width := range []int{7, 40} {
+		for _, key := range []tea.KeyType{tea.KeyDown, tea.KeyUp} {
+			next, _ := m.Update(tea.KeyMsg{Type: key})
+			m = next.(menu)
+			for i, item := range m.rows {
+				want := paint("2", ansi.Truncate("  "+item.label, width, "…"))
+				if i == m.index {
+					want = paint("2", "❯ ") + ansi.Truncate(item.label, width-2, "…")
+				}
+				if got := m.itemLine(i, width, itemState{}); got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+			}
+		}
+	}
+	m.evaluate = func(Selection) map[string]itemState { return nil }
+	if got := m.itemLine(1, 40, itemState{}); !strings.HasSuffix(got, "[ ] Skip") {
+		t.Fatal(got)
+	}
+	colors = false
+	m.evaluate = nil
+	if got := m.itemLine(1, 40, itemState{}); got != "  Skip" {
+		t.Fatal(got)
+	}
+}
