@@ -16,7 +16,7 @@ func TestHelp(t *testing.T) {
 	if err != nil || !strings.HasPrefix(text, "Rig "+version+"\n\nUSAGE:") {
 		t.Fatal(text, err)
 	}
-	if strings.Contains(text, "tools manage") || strings.Count(text, "update self") != 1 || !strings.HasSuffix(text, "Run 'rig update self' to update Rig itself.\n") {
+	if strings.Contains(text, "tools manage") || strings.Count(text, "update self") != 1 || !strings.HasSuffix(text, "\n\nRun 'rig update self' to update Rig itself.\n") {
 		t.Fatal(text)
 	}
 	for _, c := range commands {
