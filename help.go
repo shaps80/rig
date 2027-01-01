@@ -53,7 +53,7 @@ func helpText(command string) (string, error) {
 		}
 		b.WriteString(" [machine]")
 		if command == "install" {
-			b.WriteString(" [--silent]")
+			b.WriteString(" [--dryrun]")
 		}
 		b.WriteString("\n")
 		if children.Len() > 0 {
@@ -68,7 +68,7 @@ func helpText(command string) (string, error) {
 	}
 	b.WriteString("                  Omit to choose interactively.\n\nOPTIONS:\n")
 	if command == "install" {
-		b.WriteString("  --silent        Save choices without prompting. Defaults to local.\n")
+		b.WriteString("  --dryrun        Save choices and download missing packages without installing.\n")
 	}
 	if command == "" {
 		b.WriteString("  -v, --version   Show the installed version.\n")

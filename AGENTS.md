@@ -22,6 +22,8 @@ Use the closest existing command as the reference. Extend shared renderers when 
 - Selecting a parent selects its dependencies. Dim locked checkboxes and keep rows navigable so users can inspect why they are required. Prevent toggling until all requiring parents are deselected.
 - Keep the footer visible as the list scrolls. Show the description, then state or lock reason, then a blank line before key hints. Use foreground arrows and lowercase key names with dim action labels.
 
+- Reuse the progress display for slow tasks. Use a moving diamond for unknown totals and a fraction from 0 to 1 for measured progress. Keep the action heading short and separate the tool list from progress or completion with one blank line. Skip animation for redirected output.
+
 ### Verification
 
 For CLI changes, update relevant output or interaction tests and inspect the rendered result at normal and narrow phone widths. Check plain text, multi-machine spacing, errors and keyboard navigation where applicable. Use temporary state for testing.

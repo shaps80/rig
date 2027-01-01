@@ -26,6 +26,16 @@ rig install
 
 Choose a machine, then use ↑/↓ to move, Space to toggle, Enter to save or Esc to cancel. Rig groups installed and unsupported tools above the list. Shared dependencies appear once. Highlight a dimmed checkbox to see which selections require it.
 
+### Dry run
+
+```sh
+rig install --dryrun
+```
+
+Save your choices and download missing packages in dependency order. Rig uses Homebrew, APT or WinGet on the selected machine and skips tools that are already installed. It reports missing package managers and tools without a configured package. Downloads leave installed software, configuration files and management preferences unchanged.
+
+Downloads stay in `~/.local/state/rig/dryrun/` on the target. You can delete this directory after the run to reclaim space. Selections are stored separately. Without a terminal, the dry run uses saved choices or the initial defaults.
+
 ### Manage existing tools
 
 ```sh
@@ -39,7 +49,7 @@ Installation choices and management preferences are saved separately on each mac
 | Command | Description |
 | --- | --- |
 | `rig install` | Review and save tool choices for one machine. Install Rig there if needed. |
-| `rig install --silent` | Save existing choices or initial defaults without prompting. Defaults to local. |
+| `rig install --dryrun` | Save choices and download missing packages without installing them. |
 | `rig tools` | Show installed versions, management status and tool descriptions. |
 | `rig tools manage` | Choose which tools Rig manages. |
 | `rig status` | Check for Rig and tool updates, new tools and missing dependencies. |
@@ -70,7 +80,7 @@ rig tools local
 rig update self all
 ```
 
-Replace `My Laptop` with a connected Rex host. Rig uses temporary Rex sessions for the requested commands. The target downloads its own build over HTTPS and saves its own selections. Only `install` bootstraps a missing Rig. It accepts one target at a time. Other environment commands accept `all` and continue past unreachable machines. Both `rig update` and `rig update self` apply available Rig updates on the selected machines without further confirmation.
+Replace `My Laptop` with a connected Rex host. Rig uses temporary Rex sessions for the requested commands. The target downloads its own build over HTTPS and saves its own selections. Only `install` bootstraps a missing Rig. A remote dry run requires Rig on the target. It accepts one target at a time. Other environment commands accept `all` and continue past unreachable machines. Both `rig update` and `rig update self` apply available Rig updates on the selected machines without further confirmation.
 
 ## Manifest and state
 
@@ -84,11 +94,13 @@ name = "myenv"
 name = "Git"
 description = "Version control"
 command = "git"
+providers = { darwin = "brew:git", linux = "apt:git", windows = "winget:Git.Git" }
 
 [tools.tig]
 name = "Tig"
 description = "Interactive Git browser"
 command = "tig"
+providers = { darwin = "brew:tig", linux = "apt:tig" }
 dependencies = ["git"]
 ```
 

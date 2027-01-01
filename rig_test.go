@@ -14,7 +14,7 @@ import (
 )
 
 func TestCommands(t *testing.T) {
-	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"tools", "manage", "all"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "--silent"}, {"install", "office"}} {
+	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"tools", "manage", "all"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "--dryrun"}, {"install", "office"}} {
 		if _, err := parseArgs(args); err != nil {
 			t.Error(args, err)
 		}
@@ -105,14 +105,14 @@ func TestRelease(t *testing.T) {
 	}
 	bad := rel
 	bad.Digest = "wrong"
-	if err := replaceBinary(exe, bad); err == nil {
+	if err := replaceBinary(exe, bad, nil); err == nil {
 		t.Fatal("accepted incorrect hash")
 	}
 	if data, _ := os.ReadFile(exe); string(data) != "old" {
 		t.Fatal("damaged installed binary")
 	}
 	if runtime.GOOS != "windows" {
-		if err := replaceBinary(exe, rel); err != nil {
+		if err := replaceBinary(exe, rel, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

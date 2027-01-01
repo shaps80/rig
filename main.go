@@ -12,7 +12,7 @@ import (
 
 type options struct {
 	command, target string
-	silent          bool
+	dryRun          bool
 }
 
 func parseArgs(args []string) (options, error) {
@@ -37,8 +37,8 @@ func parseArgs(args []string) (options, error) {
 		return o, fmt.Errorf("unknown command %q • see rig help", o.command)
 	}
 	for _, a := range args[1:] {
-		if a == "--silent" && o.command == "install" {
-			o.silent = true
+		if a == "--dryrun" && o.command == "install" {
+			o.dryRun = true
 			continue
 		}
 		if o.target != "" || strings.HasPrefix(a, "-") {
@@ -48,9 +48,6 @@ func parseArgs(args []string) (options, error) {
 	}
 	if o.command == "install" && strings.EqualFold(o.target, "all") {
 		return o, fmt.Errorf("install targets one machine at a time")
-	}
-	if o.silent && o.target == "" {
-		o.target = "local"
 	}
 	return o, nil
 }
@@ -210,14 +207,14 @@ func requirements(r Report) int {
 	}
 	return count
 }
-func review(host Machine, r Report, silent bool) error {
-	if !silent && interactive {
+func review(host Machine, r Report, dryRun bool) error {
+	if interactive {
 		selection, ok, err := pickTools(r, installChoices)
 		if !ok {
 			return err
 		}
 		r.Selected = selection
-	} else if !silent {
+	} else if !dryRun {
 		fmt.Println()
 		showTools(r)
 		return nil
@@ -231,24 +228,35 @@ func review(host Machine, r Report, silent bool) error {
 		return err
 	}
 	line("✓", "Saved")
+	if dryRun {
+		return runDownloads(host, r)
+	}
 	line("○", "Installed tools unchanged")
 	return nil
 }
 func process(o options, host Machine) error {
-	if err := host.connect(o.command == "install"); err != nil {
-		return err
+	var r Report
+	label := "Checking tools"
+	if !host.local() {
+		label = "Checking " + host.name()
 	}
-	r, err := host.query(Request{Command: o.command})
+	if o.command == "update self" {
+		label = "Checking Rig"
+	}
+	err := withProgress(label, func(progressFunc) error {
+		if err := host.connect(o.command == "install" && !o.dryRun); err != nil {
+			return err
+		}
+		var err error
+		r, err = host.query(Request{Command: o.command, DryRun: o.dryRun})
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	silent := o.silent
-	if !silent {
-		machineHeader(os.Stdout, host, r)
-		// The tool picker supplies its own leading space.
-		if o.command != "tools manage" {
-			fmt.Println()
-		}
+	machineHeader(os.Stdout, host, r)
+	if o.command != "tools manage" {
+		fmt.Println()
 	}
 	newer := r.Release.newer(r.Version)
 	switch o.command {
@@ -276,10 +284,16 @@ func process(o options, host Machine) error {
 		}
 		line("✓", "Saved")
 	case "install":
-		if !silent {
-			line("✓", "Rig "+r.Version)
+		if o.dryRun && r.Managers == nil {
+			line("!", "Dry run unavailable")
+			fmt.Println("\n  Run '" + paint("32", "rig update self") + "' on this machine.")
+			return errReported
 		}
-		if err := review(host, r, silent); err != nil {
+		line("✓", "Rig "+r.Version)
+		if o.dryRun {
+			fmt.Println("\n  " + paint("1", "Dry run"))
+		}
+		if err := review(host, r, o.dryRun); err != nil {
 			return err
 		}
 	case "sync":
@@ -290,7 +304,14 @@ func process(o options, host Machine) error {
 		}
 	case "update", "update self":
 		if newer && r.Live {
-			if _, err := host.query(Request{Upgrade: r.Release.Version}); err != nil {
+			err := withProgress("Updating Rig", func(progress progressFunc) error {
+				if host.local() {
+					return upgrade(r.Release.Version, progress)
+				}
+				_, err := host.query(Request{Upgrade: r.Release.Version})
+				return err
+			})
+			if err != nil {
 				return err
 			}
 			line("✓", "Updated Rig to "+r.Release.Version)
@@ -312,7 +333,7 @@ func process(o options, host Machine) error {
 			}
 		}
 	}
-	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
+	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && !o.dryRun && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
 		showUpdate(r.Release)
 	}
 	return nil
@@ -390,7 +411,9 @@ func run(args []string) error {
 			fmt.Println("\n  " + divider(contentWidth()))
 		}
 		if e := process(o, host); e != nil {
-			machineError(os.Stderr, host, e)
+			if e != errReported {
+				machineError(os.Stderr, host, e)
+			}
 			result = errReported
 		}
 	}

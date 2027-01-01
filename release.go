@@ -32,7 +32,7 @@ func asset() string {
 	}
 	return file
 }
-func fetch(url string, w io.Writer, limit int64, timeout time.Duration) error {
+func fetch(url string, w io.Writer, limit int64, timeout time.Duration, progress progressFunc) error {
 	client := http.Client{Timeout: timeout}
 	resp, err := client.Get(url)
 	if err != nil {
@@ -41,6 +41,9 @@ func fetch(url string, w io.Writer, limit int64, timeout time.Duration) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("GitHub: %s", resp.Status)
+	}
+	if progress != nil && resp.ContentLength > 0 {
+		w = &downloadProgress{Writer: w, total: resp.ContentLength, report: progress}
 	}
 	n, err := io.Copy(w, io.LimitReader(resp.Body, limit+1))
 	if n > limit {
@@ -55,7 +58,7 @@ func latest(timeout time.Duration) (Release, error) {
 	var b bytes.Buffer
 	// A cached GitHub redirect can point at the previous stable release.
 	url := fmt.Sprintf("%s/latest/download/checksums.txt?check=%d", releases, time.Now().UnixNano())
-	if err := fetch(url, &b, 65536, timeout); err != nil {
+	if err := fetch(url, &b, 65536, timeout, nil); err != nil {
 		return Release{}, err
 	}
 	lines := strings.Split(b.String(), "\n")
@@ -105,7 +108,7 @@ func (r Release) newer(v string) bool {
 }
 
 // Verify the target still sees the same release before replacing its binary.
-func upgrade(want string) error {
+func upgrade(want string, progress progressFunc) error {
 	r, err := latest(8 * time.Second)
 	if err != nil {
 		return err
@@ -121,16 +124,16 @@ func upgrade(want string) error {
 	if err != nil {
 		return err
 	}
-	return replaceBinary(exe, r)
+	return replaceBinary(exe, r, progress)
 }
-func replaceBinary(exe string, r Release) error {
+func replaceBinary(exe string, r Release, progress progressFunc) error {
 	f, err := os.CreateTemp(filepath.Dir(exe), ".rig-*.exe")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
 	hash := sha256.New()
-	err = fetch(releases+"/download/"+r.Version+"/"+asset(), io.MultiWriter(f, hash), 128<<20, 2*time.Minute)
+	err = fetch(releases+"/download/"+r.Version+"/"+asset(), io.MultiWriter(f, hash), 128<<20, 2*time.Minute, progress)
 	closeErr := f.Close()
 	if err != nil {
 		return err

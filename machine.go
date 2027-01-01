@@ -73,6 +73,9 @@ func machines() []Machine {
 	return list
 }
 func (m Machine) run(args ...string) (string, error) {
+	return m.runFor(190, args...)
+}
+func (m Machine) runFor(seconds int, args ...string) (string, error) {
 	call := func(t int, opts ...string) (string, error) {
 		return rex(time.Duration(t)*time.Second, append([]string{"-S", m.Label}, opts...)...)
 	}
@@ -95,7 +98,7 @@ func (m Machine) run(args ...string) (string, error) {
 	}
 	id := session.ID
 	b := session.Windows[0].Blocks[0]
-	_, waitErr := call(200, "wait", "-s", id, "--for", "190s", b)
+	_, waitErr := call(seconds+10, "wait", "-s", id, "--for", fmt.Sprintf("%ds", seconds), b)
 	output, err := call(10, "capture", "-s", id, "-b", b, "--trim", "--unwrap")
 	if err != nil {
 		return "", err
@@ -167,6 +170,8 @@ type Request struct {
 	Save      Selection
 	Ownership Selection
 	Upgrade   string
+	DryRun    bool
+	Download  *packageStep
 }
 type Report struct {
 	OS, Arch, Version string
@@ -177,14 +182,19 @@ type Report struct {
 	Release           Release
 	Live              bool
 	Problem           string
+	Managers          Selection              `json:",omitempty"`
+	Downloaded        bool                   `json:",omitempty"`
 	Versions          map[string]ToolVersion `json:",omitempty"`
 	Diagnostics       *Diagnostics           `json:",omitempty"`
 }
 
 func inspect(q Request) (Report, error) {
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: version}
+	if (q.DryRun || q.Download != nil) && (q.Command != "install" || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
+		return r, fmt.Errorf("invalid download request")
+	}
 	if q.Upgrade != "" {
-		return r, upgrade(q.Upgrade)
+		return r, upgrade(q.Upgrade, nil)
 	}
 	if q.Command != "update self" {
 		m, err := loadManifest()
@@ -212,6 +222,20 @@ func inspect(q Request) (Report, error) {
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)
+		if q.DryRun || q.Download != nil {
+			r.Managers = availableManagers()
+			if q.Download != nil {
+				for _, step := range installationPlan(r) {
+					if step == *q.Download && step.Blocked == "" {
+						err := step.Package.download()
+						return Report{Downloaded: err == nil}, err
+					}
+				}
+				return r, fmt.Errorf("package or selection changed")
+			}
+			_ = readJSON("release.json", &r.Release)
+			return r, nil
+		}
 		if q.Command == "tools" || q.Command == "status" || q.Command == "doctor" || q.Command == "update" {
 			done := make(chan struct{})
 			go func() { r.Release, r.Live = currentRelease(q.Command != "tools"); close(done) }()
@@ -239,11 +263,15 @@ func (m Machine) query(q Request) (Report, error) {
 	token := encode(q)
 	var raw string
 	var err error
+	seconds := 190
+	if q.Download != nil {
+		seconds = int(downloadTimeout/time.Second) + 15
+	}
 	if m.Windows {
-		raw, err = m.run(ps(`& "$HOME\.local\bin\rig.exe" __worker ` + token)...)
+		raw, err = m.runFor(seconds, ps(`& "$HOME\.local\bin\rig.exe" __worker `+token)...)
 	} else {
 		// Rex direct sessions have a minimal PATH. Include common user and package locations.
-		raw, err = m.run("/bin/sh", "-c", `export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.swiftly/bin:$PATH"; exec "$HOME/.local/bin/rig" __worker `+token)
+		raw, err = m.runFor(seconds, "/bin/sh", "-c", `export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.swiftly/bin:$PATH"; exec "$HOME/.local/bin/rig" __worker `+token)
 	}
 	if err != nil {
 		return r, err
