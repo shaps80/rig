@@ -250,3 +250,13 @@ func TestKeyHints(t *testing.T) {
 		}
 	}
 }
+
+func TestDividerWidth(t *testing.T) {
+	for width, want := range map[int]int{20: 20, 32: 32, 80: 32} {
+		line := divider(width)
+		t.Logf("%d: %s", width, line)
+		if got := ansi.StringWidth(line); got != want {
+			t.Errorf("width %d: got %d, want %d", width, got, want)
+		}
+	}
+}

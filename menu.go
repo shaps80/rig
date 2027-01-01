@@ -244,7 +244,7 @@ func keyHints(width int, checklist bool) string {
 }
 
 func divider(width int) string {
-	return paint("2", strings.Repeat("─", min(64, width)))
+	return paint("2", strings.Repeat("─", min(32, width)))
 }
 
 func checklistFooter(state itemState, w, h int) []string {
