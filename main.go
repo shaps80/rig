@@ -202,9 +202,9 @@ func requirements(r Report) int {
 	}
 	return count
 }
-func review(host Machine, r Report, mode pickerMode) error {
+func reviewInstall(host Machine, r Report) error {
 	if interactive {
-		selection, ok, err := pickTools(r, mode)
+		selection, ok, err := pickTools(r, installChoices)
 		if !ok {
 			return err
 		}
@@ -222,12 +222,7 @@ func review(host Machine, r Report, mode pickerMode) error {
 	if _, err := host.query(Request{Command: "install", Save: r.Selected}); err != nil {
 		return err
 	}
-	if mode == installChoices {
-		return runInstalls(host, r)
-	}
-	line("✓", "Saved")
-	line("○", "Installed tools unchanged")
-	return nil
+	return runInstalls(host, r)
 }
 func process(o options, host Machine) error {
 	var r Report
@@ -288,7 +283,7 @@ func process(o options, host Machine) error {
 			return errReported
 		}
 		line("✓", "Rig "+r.Version)
-		if err := review(host, r, installChoices); err != nil {
+		if err := reviewInstall(host, r); err != nil {
 			return err
 		}
 	case "sync":
@@ -316,16 +311,11 @@ func process(o options, host Machine) error {
 			return nil
 		}
 		showRig(r)
-		if !r.Live {
-			line("!", "Unable to verify current release • no update applied")
+		if !r.Live && stable(r.Release.Version) {
+			line("!", "Could not check Rig for updates")
 		}
 		if o.command == "update" {
-			if err := review(host, r, reviewChoices); err != nil {
-				return err
-			}
-			if showToolUpdates(r) {
-				fmt.Println("\n  " + wrapped("Update these tools with their package manager or installer.", contentWidth(), 2))
-			}
+			return reviewUpdates(host, r)
 		}
 	}
 	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
@@ -385,7 +375,7 @@ func run(args []string) error {
 		if e := decode(args[1], &q); e != nil {
 			return e
 		}
-		if q.Stream && q.Install != nil {
+		if q.Stream && (q.Install != nil || q.Update != nil) {
 			last := -1
 			q.progress = func(v float64) {
 				if pct := int(v * 100); pct != last {

@@ -45,8 +45,8 @@ func resolvePackage(platform, spec string, available Selection) (packageRef, str
 	return packageRef{manager, name}, ""
 }
 
-func (p packageRef) installCommand(ctx context.Context) (*exec.Cmd, error) {
-	if !packageName.MatchString(p.Name) {
+func (p packageRef) packageCommand(ctx context.Context, target string) (*exec.Cmd, error) {
+	if !packageName.MatchString(p.Name) || target != "" && !releaseToken.MatchString(target) {
 		return nil, fmt.Errorf("invalid package name")
 	}
 	name := managers[p.Manager]
@@ -54,9 +54,18 @@ func (p packageRef) installCommand(ctx context.Context) (*exec.Cmd, error) {
 	switch p.Manager {
 	case "brew":
 		args = []string{"install", "--formula", p.Name}
-		env = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_INSTALL_CLEANUP=1", "HOMEBREW_NO_INSTALL_UPGRADE=1"}
+		env = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_INSTALL_CLEANUP=1"}
+		if target != "" {
+			args[0] = "upgrade"
+			env = append(env, "HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1")
+		} else {
+			env = append(env, "HOMEBREW_NO_INSTALL_UPGRADE=1")
+		}
 	case "apt":
 		args = []string{"install", "--no-upgrade", "--no-remove", "-y", p.Name}
+		if target != "" {
+			args = []string{"install", "--only-upgrade", "--no-remove", "-y", p.Name + "=" + target}
+		}
 		if os.Geteuid() != 0 {
 			args = append([]string{"-n", name}, args...)
 			name = "sudo"
@@ -64,6 +73,9 @@ func (p packageRef) installCommand(ctx context.Context) (*exec.Cmd, error) {
 		env = []string{"DEBIAN_FRONTEND=noninteractive"}
 	case "winget":
 		args = []string{"install", "--id", p.Name, "--exact", "--source", "winget", "--no-upgrade", "--silent", "--disable-interactivity"}
+		if target != "" {
+			args = []string{"upgrade", "--id", p.Name, "--exact", "--source", "winget", "--version", target, "--silent", "--disable-interactivity"}
+		}
 	default:
 		return nil, fmt.Errorf("unknown package manager")
 	}
@@ -74,10 +86,10 @@ func (p packageRef) installCommand(ctx context.Context) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-func (p packageRef) install(progress progressFunc) error {
+func (p packageRef) apply(target string, progress progressFunc) error {
 	ctx, cancel := context.WithTimeout(context.Background(), installTimeout)
 	defer cancel()
-	cmd, err := p.installCommand(ctx)
+	cmd, err := p.packageCommand(ctx, target)
 	if err != nil {
 		return err
 	}
@@ -120,7 +132,7 @@ func (r Report) installStep(request packageStep, progress progressFunc) (Report,
 				return Report{}, fmt.Errorf("missing %s", r.Manifest.Tools[dep].Name)
 			}
 		}
-		if err := step.Package.install(progress); err != nil {
+		if err := step.Package.apply("", progress); err != nil {
 			return Report{}, err
 		}
 		if !detect(r.Manifest, checkouts())[step.ID] {

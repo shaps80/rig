@@ -54,7 +54,7 @@ func TestProviderCommands(t *testing.T) {
 		if reason != "" {
 			t.Fatal(reason)
 		}
-		cmd, err := ref.installCommand(context.Background())
+		cmd, err := ref.packageCommand(context.Background(), "")
 		if err != nil || !strings.HasSuffix(strings.Join(cmd.Args, " "), " "+tc.args) {
 			t.Fatal(cmd, err)
 		}

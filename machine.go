@@ -196,6 +196,7 @@ type Request struct {
 	Ownership Selection
 	Upgrade   string
 	Install   *packageStep
+	Update    *packageStep
 	Stream    bool `json:",omitempty"`
 	progress  progressFunc
 }
@@ -209,6 +210,7 @@ type Report struct {
 	Live              bool
 	Problem           string
 	Managers          Selection              `json:",omitempty"`
+	Updates           []packageStep          `json:",omitempty"`
 	Installed         string                 `json:",omitempty"`
 	Reused            bool                   `json:",omitempty"`
 	Versions          map[string]ToolVersion `json:",omitempty"`
@@ -217,6 +219,9 @@ type Report struct {
 
 func inspect(q Request) (Report, error) {
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: version}
+	if q.Update != nil && (q.Command != "update" || q.Install != nil || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
+		return r, fmt.Errorf("invalid update request")
+	}
 	if q.Install != nil && (q.Command != "install" || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
 		return r, fmt.Errorf("invalid install request")
 	}
@@ -249,8 +254,11 @@ func inspect(q Request) (Report, error) {
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)
-		if q.Command == "install" {
+		if q.Command == "update" || q.Command == "install" {
 			r.Managers = availableManagers()
+			if q.Update != nil {
+				return r.applyUpdate(*q.Update, q.progress)
+			}
 			if q.Install != nil {
 				return r.installStep(*q.Install, q.progress)
 			}
@@ -260,6 +268,9 @@ func inspect(q Request) (Report, error) {
 			go func() { r.Release, r.Live = currentRelease(q.Command != "tools"); close(done) }()
 			r.inspectTools(paths, q.Command)
 			<-done
+			if q.Command == "update" && !(r.Live && r.Release.newer(version)) {
+				r.Updates = r.updatePlan()
+			}
 			return r, nil
 		}
 	}
@@ -284,8 +295,11 @@ func (m Machine) query(q Request) (Report, error) {
 	var raw string
 	var err error
 	seconds := 190
-	if q.Install != nil {
-		seconds = int(installTimeout/time.Second) + 15
+	if q.Command == "update" {
+		seconds = 360
+	}
+	if q.Install != nil || q.Update != nil {
+		seconds = int(installTimeout/time.Second) + 50
 	}
 	if m.Windows {
 		raw, err = m.runFor(seconds, q.progress, ps(`& "$HOME\.local\bin\rig.exe" __worker `+token)...)

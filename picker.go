@@ -92,7 +92,6 @@ type pickerMode int
 const (
 	installChoices pickerMode = iota
 	manageChoices
-	reviewChoices
 )
 
 func newPicker(r Report, mode pickerMode) menu {

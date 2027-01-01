@@ -8,9 +8,10 @@ import (
 )
 
 type packageStep struct {
-	ID      string
-	Package packageRef
-	Blocked string
+	ID              string
+	Package         packageRef
+	Blocked         string
+	Current, Target string
 }
 
 // Walk through installed parents as well: they may have missing dependencies.
@@ -84,13 +85,20 @@ func runInstalls(host Machine, r Report) error {
 		line("✓", "No tools to install")
 		return nil
 	}
+	return runSteps(host, r, steps, false)
+}
+func runSteps(host Machine, r Report, steps []packageStep, updating bool) error {
+	heading, verb := "Installing", "installed"
+	if updating {
+		heading, verb = "Updating", "updated"
+	}
 	width := contentWidth()
 	nameWidth := 0
 	for _, s := range steps {
 		nameWidth = max(nameWidth, ansi.StringWidth(r.Manifest.Tools[s.ID].Name))
 	}
 	nameWidth = min(nameWidth, 20, max(1, width/2))
-	header := newProgressHeader("Installing", len(steps))
+	header := newProgressHeader(heading, len(steps))
 	fmt.Println("\n  " + header.text(0) + "\n")
 	done, failed, skipped := 0, 0, 0
 	var reply Report
@@ -102,9 +110,13 @@ func runInstalls(host Machine, r Report) error {
 		}
 		err := withProgress(label, func(progress progressFunc) error {
 			var err error
-			reply, err = host.query(Request{Command: "install", Install: &s, progress: progress})
+			q := Request{Command: "install", Install: &s, progress: progress}
+			if updating {
+				q = Request{Command: "update", Update: &s, progress: progress}
+			}
+			reply, err = host.query(q)
 			if err == nil && reply.Installed == "" && !reply.Reused {
-				return fmt.Errorf("installation not confirmed")
+				return fmt.Errorf("could not confirm result")
 			}
 			return err
 		})
@@ -128,6 +140,9 @@ func runInstalls(host Machine, r Report) error {
 		case reply.Reused:
 			skipped++
 			detail = "Already installed"
+			if updating {
+				detail = "Already current"
+			}
 		default:
 			done++
 		}
@@ -139,7 +154,7 @@ func runInstalls(host Machine, r Report) error {
 		}
 	}
 	executePlan(r.Manifest, steps, run, complete)
-	summary := toolCount(done, "installed")
+	summary := toolCount(done, verb)
 	mark := "✓"
 	if skipped > 0 {
 		summary += fmt.Sprintf(" • %d skipped", skipped)

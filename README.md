@@ -38,6 +38,10 @@ rig tools manage
 
 Check a tool to select its entire dependency tree. A dimmed checkmark means the tool is required. Deselect every parent that needs it before toggling it independently. Unlocked tools stay checked until you deselect them.
 
+Run `rig update` to update Rig and review managed upgrades. Press Space to toggle packages, Enter to apply the selection or Esc to cancel tool upgrades. Each machine gets its own checklist. Without an interactive terminal, Rig lists tool upgrades and skips applying them.
+
+`rig status` checks upstream releases. `rig update` offers versions available from the machine’s package manager, which can lag behind upstream. Rig rechecks each selection before upgrading and verifies the installed version afterwards. Package managers may also update dependencies. Unmanaged tools with newer releases appear separately.
+
 Installation choices and management preferences are saved separately on each machine. Changing management preferences leaves installed software unchanged. Use `rig tools` to see which tools are installed and which Rig manages.
 
 | Command | Description |
@@ -47,7 +51,7 @@ Installation choices and management preferences are saved separately on each mac
 | `rig tools manage` | Choose which tools Rig manages. |
 | `rig status` | Check for Rig and tool updates, new tools and missing dependencies. |
 | `rig doctor` | Validate the manifest, check dependencies and inspect Git identity and GitHub sign-in. |
-| `rig update` | Update Rig and review tool selections and available releases. |
+| `rig update` | Update Rig and selected managed tools. |
 | `rig update self` | Update only the Rig executable. |
 | `rig sync` | Check whether dependencies are ready for sync. |
 | `rig --version` | Print the installed Rig version. |

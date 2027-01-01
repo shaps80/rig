@@ -83,7 +83,6 @@ func showToolUpdates(r Report) bool {
 	cached := 0
 	var oldest time.Time
 	var updates []string
-	nameWidth := 0
 	for _, id := range r.Manifest.ids() {
 		if !r.Found[id] || !r.Manifest.supported(id, r.OS) {
 			continue
@@ -102,22 +101,9 @@ func showToolUpdates(r Report) bool {
 		}
 		if v.newer() {
 			updates = append(updates, id)
-			nameWidth = max(nameWidth, ansi.StringWidth(name))
 		}
 	}
-	if len(updates) > 0 {
-		fmt.Println("\n  " + paint("1", "Available updates"))
-		width := max(1, contentWidth()-2)
-		nameWidth = min(nameWidth, 20, max(1, width/3))
-		for _, id := range updates {
-			v := r.Versions[id]
-			text := versionChange(r.Manifest.Tools[id].Name, v, width, nameWidth)
-			if v.Cached && (r.Live || v.Checked.Sub(r.Release.Checked).Abs() > time.Minute) {
-				text += paint("2", " • cached")
-			}
-			line("↑", wrapped(text, width, 4))
-		}
-	}
+	showVersions("Available updates", r, updates)
 	if cached > 0 && (r.Live || oldest.Sub(r.Release.Checked).Abs() > time.Minute) {
 		line("○", wrapped(paint("32", age(oldest))+" • "+toolCount(cached, "cached"), contentWidth()-2, 4))
 	}
@@ -164,6 +150,26 @@ func showAccounts(r Report) {
 			fmt.Println("\n  Run '" + paint("32", "gh auth login") + "'.")
 		default:
 			line("?", "Could not verify sign-in")
+		}
+	}
+}
+
+func showVersions(title string, r Report, updates []string) {
+	if len(updates) > 0 {
+		fmt.Println("\n  " + paint("1", title))
+		nameWidth := 0
+		for _, id := range updates {
+			nameWidth = max(nameWidth, ansi.StringWidth(r.Manifest.Tools[id].Name))
+		}
+		width := max(1, contentWidth()-2)
+		nameWidth = min(nameWidth, 20, max(1, width/3))
+		for _, id := range updates {
+			v := r.Versions[id]
+			text := versionChange(r.Manifest.Tools[id].Name, v, width, nameWidth)
+			if v.Cached && (r.Live || v.Checked.Sub(r.Release.Checked).Abs() > time.Minute) {
+				text += paint("2", " • cached")
+			}
+			line("↑", wrapped(text, width, 4))
 		}
 	}
 }
