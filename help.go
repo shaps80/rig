@@ -8,6 +8,7 @@ import (
 var commands = []struct{ name, description string }{
 	{"install", "Save tool selections for one machine."},
 	{"tools", "List tools and their status."},
+	{"tools manage", "Choose which tools Rig manages."},
 	{"status", "Check for Rig updates and missing dependencies."},
 	{"update", "Update Rig and review tool selections."},
 	{"update self", "Update only Rig."},

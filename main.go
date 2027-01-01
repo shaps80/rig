@@ -22,7 +22,12 @@ func parseArgs(args []string) (options, error) {
 	}
 	o.command = args[0]
 	switch o.command {
-	case "install", "tools", "status", "sync", "doctor":
+	case "install", "status", "sync", "doctor":
+	case "tools":
+		if len(args) > 1 && args[1] == "manage" {
+			o.command = "tools manage"
+			args = args[1:]
+		}
 	case "update":
 		if len(args) > 1 && args[1] == "self" {
 			o.command = "update self"
@@ -107,27 +112,30 @@ func showRig(r Report) {
 		line("✓", "Rig "+r.Version+" "+paint("2", "<stable>"))
 	}
 }
-func toolState(r Report, id string, required map[string]string) (string, string) {
+func toolState(r Report, id string, required map[string][]string) (string, string) {
 	if !r.Manifest.supported(id, r.OS) {
 		return "◇", "Unsupported"
 	}
-	if _, ok := r.Selected[id]; !ok && required[id] == "" {
+	if r.Found[id] {
+		if r.Managed[id] {
+			return "✓", "Managed"
+		}
+		return "○", "Detected"
+	}
+	if len(required[id]) > 0 || r.Managed[id] {
+		return "!", "Missing"
+	}
+	if _, ok := r.Selected[id]; !ok {
 		return "○", "New"
 	}
-	if !r.Selected[id] && required[id] == "" {
+	if !r.Selected[id] {
 		return "○", "Disabled"
-	}
-	if r.Found[id] {
-		return "✓", "Detected"
-	}
-	if required[id] != "" {
-		return "!", "Missing"
 	}
 	return "?", "Optional"
 }
 func showTools(r Report) {
 	fmt.Printf("\n    %-16s %-15s %s\n", "TOOL", "STATUS", "DESCRIPTION")
-	required := r.Manifest.required(r.Selected)
+	required := r.Manifest.reasons(r.active())
 	for _, id := range r.Manifest.ids() {
 		t := r.Manifest.Tools[id]
 		mark, status := toolState(r, id, required)
@@ -143,7 +151,7 @@ func toolCount(n int, label string) string {
 }
 
 func showEnvironment(r Report) bool {
-	required := r.Manifest.required(r.Selected)
+	required := r.Manifest.reasons(r.active())
 	counts := make(map[string]int)
 	var added []string
 	for _, id := range r.Manifest.ids() {
@@ -154,7 +162,12 @@ func showEnvironment(r Report) bool {
 		}
 	}
 	fmt.Println("\n  " + paint("1", "Environment"))
-	line("✓", toolCount(counts["Detected"], "installed"))
+	if n := counts["Managed"]; n > 0 {
+		line("✓", toolCount(n, "managed"))
+	}
+	if n := counts["Detected"]; n > 0 {
+		line("○", toolCount(n, "detected"))
+	}
 	if n := counts["Disabled"] + counts["Optional"]; n > 0 {
 		line("○", toolCount(n, "disabled"))
 	}
@@ -168,11 +181,14 @@ func showEnvironment(r Report) bool {
 	return missing+len(added) > 0
 }
 
-func missingRequirements(r Report, required map[string]string) int {
+func missingRequirements(r Report, required map[string][]string) int {
 	count := 0
 	for _, id := range r.Manifest.ids() {
-		if parent := required[id]; parent != "" && !r.Found[id] {
-			line("!", "Missing "+r.Manifest.Tools[id].Name+" • required by "+r.Manifest.Tools[parent].Name)
+		if len(required[id]) > 0 && !r.Found[id] {
+			line("!", "Missing "+r.Manifest.Tools[id].Name+" • required by "+listNames(required[id]))
+			count++
+		} else if r.Managed[id] && !r.Found[id] {
+			line("!", "Missing "+r.Manifest.Tools[id].Name+" • managed")
 			count++
 		}
 	}
@@ -180,7 +196,7 @@ func missingRequirements(r Report, required map[string]string) int {
 }
 
 func requirements(r Report) int {
-	required := r.Manifest.required(r.Selected)
+	required := r.Manifest.reasons(r.active())
 	count := missingRequirements(r, required)
 	if count == 0 {
 		if len(required) == 0 {
@@ -193,11 +209,11 @@ func requirements(r Report) int {
 }
 func review(host Machine, r Report, silent bool) error {
 	if !silent && interactive {
-		m := menu{title: r.Manifest.Name + " • Select tools", rows: toolRows(r.Manifest), report: &r}
-		_, ok, err := m.run()
+		selection, ok, err := pickTools(r, installChoices)
 		if !ok {
 			return err
 		}
+		r.Selected = selection
 	} else if !silent {
 		showTools(r)
 		return nil
@@ -235,6 +251,21 @@ func process(o options, host Machine) error {
 		}
 	case "tools":
 		showTools(r)
+	case "tools manage":
+		if r.Managed == nil {
+			return fmt.Errorf("run 'rig update self' on this machine to enable tool management")
+		}
+		if !interactive {
+			return fmt.Errorf("tool management requires an interactive terminal")
+		}
+		ownership, ok, err := pickTools(r, manageChoices)
+		if !ok {
+			return err
+		}
+		if _, err = host.query(Request{Command: o.command, Ownership: ownership}); err != nil {
+			return err
+		}
+		line("✓", "Management preferences saved on "+host.name())
 	case "install":
 		if !silent {
 			line("✓", "Rig "+r.Version)

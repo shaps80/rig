@@ -165,14 +165,16 @@ func (m *Machine) connect(install bool) error {
 }
 
 type Request struct {
-	Command string
-	Save    Selection
-	Upgrade string
+	Command   string
+	Save      Selection
+	Ownership Selection
+	Upgrade   string
 }
 type Report struct {
 	OS, Arch, Version string
 	Manifest          Manifest
 	Selected          Selection
+	Managed           Selection
 	Found             map[string]bool
 	Release           Release
 	Live              bool
@@ -194,13 +196,18 @@ func inspect(q Request) (Report, error) {
 		if err != nil {
 			return r, err
 		}
-		if q.Save != nil {
-			for id, v := range q.Save {
-				if _, ok := m.Tools[id]; ok && v && !m.supported(id, r.OS) {
-					return r, fmt.Errorf("unsupported: %s", id)
-				}
+		if q.Ownership != nil {
+			if q.Command != "tools manage" {
+				return r, fmt.Errorf("invalid ownership request")
 			}
-			return r, saveJSON(m.Name+"-selections.json", q.Save)
+			return r, m.saveChoices(q.Ownership, "managed")
+		}
+		if q.Save != nil {
+			return r, m.saveChoices(q.Save, "selections")
+		}
+		r.Managed, err = m.managed()
+		if err != nil {
+			return r, err
 		}
 		r.Found = map[string]bool{}
 		for id, t := range m.Tools {

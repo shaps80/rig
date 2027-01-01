@@ -194,3 +194,43 @@ func (m Manifest) choices() (Selection, error) {
 	}
 	return s, nil
 }
+
+// Ownership is opt-in. Older selection files contain install preferences only.
+func (m Manifest) managed() (Selection, error) {
+	managed := Selection{}
+	err := readJSON(m.Name+"-managed.json", &managed)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if managed == nil {
+		return nil, fmt.Errorf("invalid management preferences")
+	}
+	for id := range managed {
+		if _, ok := m.Tools[id]; !ok || !m.supported(id, runtime.GOOS) {
+			delete(managed, id)
+		}
+	}
+	return managed, nil
+}
+
+func (m Manifest) saveChoices(choices Selection, kind string) error {
+	for id, enabled := range choices {
+		if _, ok := m.Tools[id]; ok && enabled && !m.supported(id, runtime.GOOS) {
+			return fmt.Errorf("unsupported: %s", id)
+		}
+	}
+	return saveJSON(m.Name+"-"+kind+".json", choices)
+}
+
+func (r Report) active() Selection {
+	active := Selection{}
+	for id, selected := range r.Selected {
+		active[id] = selected
+	}
+	for id, managed := range r.Managed {
+		if managed {
+			active[id] = true
+		}
+	}
+	return active
+}

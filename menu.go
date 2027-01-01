@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
-	tea "github.com/charmbracelet/bubbletea"
-	"golang.org/x/term"
 	"os"
 	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
 )
 
 var interactive = term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
@@ -21,20 +23,34 @@ func icon(mark string) string {
 	return paint(map[string]string{"✓": "32", "↑": "36", "!": "33", "?": "36", "✗": "31", "○": "2", "◇": "2"}[mark], mark)
 }
 
-type row struct{ label, id string }
+// A menu can be a single-choice prompt or a checklist. Only interactive
+// rows participate in navigation, even when section headings wrap.
+type row struct {
+	label, id, branch, section string
+}
+type summary struct {
+	title string
+	items []string
+}
+type itemState struct {
+	locked bool
+	detail string
+}
 type menu struct {
-	title, comparison string
-	rows              []row
-	index, height     int
-	accepted          bool
-	report            *Report
+	title, comparison    string
+	rows                 []row
+	summaries            []summary
+	index, width, height int
+	accepted             bool
+	choices              Selection
+	evaluate             func(Selection) map[string]itemState
 }
 
 func (m menu) Init() tea.Cmd { return nil }
 func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch key := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.height = key.Height
+		m.width, m.height = key.Width, key.Height
 	case tea.KeyMsg:
 		switch key.String() {
 		case "esc", "ctrl+c", "q":
@@ -43,120 +59,188 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.accepted = true
 			return m, tea.Quit
 		case "up", "k":
-			if m.index > 0 {
-				m.index--
-			}
+			m.index = max(0, m.index-1)
 		case "down", "j":
-			if m.index < len(m.rows)-1 {
-				m.index++
-			}
+			m.index = min(max(0, len(m.rows)-1), m.index+1)
+		case "home":
+			m.index = 0
+		case "end":
+			m.index = max(0, len(m.rows)-1)
 		case " ":
-			if r := m.report; r != nil {
+			if m.evaluate != nil && len(m.rows) > 0 {
 				id := m.rows[m.index].id
-				if r.Manifest.supported(id, r.OS) && r.Manifest.required(r.Selected)[id] == "" {
-					r.Selected[id] = !r.Selected[id]
+				if !m.evaluate(m.choices)[id].locked {
+					m.choices[id] = !m.choices[id]
 				}
 			}
 		}
 	}
 	return m, nil
 }
-func (m menu) View() string {
-	if m.accepted {
-		return ""
-	}
-	var b strings.Builder
-	if m.comparison != "" {
-		fmt.Fprintf(&b, "  %s\n\n", m.comparison)
-	} else if m.title != "" {
-		fmt.Fprintf(&b, "  %s\n\n", paint("1", m.title))
-	}
-	start := 0
-	end := len(m.rows)
-	if limit := m.height - 6; limit > 0 && limit < end {
-		start = max(0, min(m.index-limit/2, end-limit))
-		end = start + limit
-	}
-	var locked map[string]string
-	if m.report != nil {
-		locked = m.report.Manifest.required(m.report.Selected)
-	}
-	for i := start; i < end; i++ {
-		item := m.rows[i]
-		cursor := "  "
-		if i == m.index {
-			cursor = paint("36", "❯ ")
-		}
-		text := item.label
-		if r := m.report; r != nil {
-			id := item.id
-			box := "[ ]"
-			note := ""
-			if r.Selected[id] || locked[id] != "" {
-				box = "[" + icon("✓") + "]"
-			}
-			if r.Found[id] {
-				note = "detected"
-			}
-			if _, ok := r.Selected[id]; !ok {
-				note = "new"
-			}
-			if locked[id] != "" {
-				note = "required by " + r.Manifest.Tools[locked[id]].Name
-			}
-			if !r.Manifest.supported(id, r.OS) {
-				box = "[–]"
-				note = "unsupported"
-			}
-			text = fmt.Sprintf("%s %-29s %s", box, item.label, paint("2", note))
-		}
-		fmt.Fprintln(&b, "  "+cursor+text)
-	}
-	hint := "↑↓ Move   Enter Select   Esc Cancel"
-	if m.report != nil {
-		hint = "↑↓ Move   Space Toggle   Enter Save choices   Esc Cancel"
-	}
-	return b.String() + "\n  " + paint("2", hint) + "\n"
-}
 func (m menu) run() (int, bool, error) {
-	end, e := tea.NewProgram(m).Run()
-	if e != nil {
-		return 0, false, e
+	end, err := tea.NewProgram(m).Run()
+	if err != nil {
+		return 0, false, err
 	}
 	result := end.(menu)
 	return result.index, result.accepted, nil
 }
-func toolRows(m Manifest) []row {
-	var rows []row
-	deps := map[string]bool{}
-	for _, t := range m.Tools {
-		for _, d := range t.Dependencies {
-			deps[d] = true
+func (m menu) itemLine(i, width int, state itemState) string {
+	item := m.rows[i]
+	cursor := "  "
+	if i == m.index {
+		cursor = paint("2", "❯ ")
+	}
+	prefix := cursor
+	if m.evaluate != nil {
+		box := "[ ]"
+		if state.locked {
+			box = paint("2", "[✓]")
+		} else if m.choices[item.id] {
+			box = "[" + icon("✓") + "]"
+		}
+		branch := item.branch
+		if branch != "" && ansi.StringWidth(branch)+12 > width {
+			branch = "└─ "
+		}
+		prefix += paint("2", branch) + box + " "
+	}
+	return ansi.Truncate(prefix+item.label, width, "…")
+}
+func (m menu) summaryLines(w int) []string {
+	var lines []string
+	for _, s := range m.summaries {
+		if len(s.items) == 0 {
+			continue
+		}
+		lines = append(lines, paint("1", s.title))
+		for _, l := range strings.Split(ansi.Wrap(strings.Join(s.items, ", "), w, ""), "\n") {
+			lines = append(lines, paint("2", l))
+		}
+		lines = append(lines, "")
+	}
+
+	return lines
+}
+
+func (m menu) printSummaries() {
+	w, _, err := term.GetSize(int(os.Stdout.Fd()))
+	if err != nil {
+		w = 80
+	}
+	lines := m.summaryLines(max(1, w-3))
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Println()
+	for _, l := range lines[:len(lines)-1] {
+		if l == "" {
+			fmt.Println()
+		} else {
+			fmt.Println("  " + l)
 		}
 	}
-	expanded := map[string]bool{}
-	var add func(string, string)
-	add = func(id, prefix string) {
-		t := m.Tools[id]
-		label := t.Name
-		if prefix != "" {
-			label = prefix + "↳ " + label
+}
+
+func (m menu) View() string {
+	if m.accepted {
+		return ""
+	}
+	w, h := m.width, m.height
+	if w == 0 {
+		w = 80
+	}
+	if h == 0 {
+		h = 24
+	}
+	w = max(1, w-3)
+	h = max(1, h-1)
+	var states map[string]itemState
+	if m.evaluate != nil {
+		states = m.evaluate(m.choices)
+	}
+	var lines []string
+	if m.evaluate != nil {
+		lines = append(lines, "")
+	}
+	if m.comparison != "" {
+		lines = append(lines, m.comparison, "")
+	}
+	if m.title != "" {
+		lines = append(lines, paint("1", m.title), "")
+	}
+	lines = append(lines, m.summaryLines(w)...)
+	focus := 0
+	var footer []string
+	for i, item := range m.rows {
+		if item.section != "" {
+			if i > 0 {
+				lines = append(lines, "")
+			}
+			lines = append(lines, paint("1", item.section), "")
 		}
-		rows = append(rows, row{label, id})
-		if expanded[id] {
-			return
+		if i == m.index {
+			focus = len(lines)
 		}
-		expanded[id] = true
-		for _, d := range t.Dependencies {
-			add(d, prefix+"  ")
+		lines = append(lines, m.itemLine(i, w, states[item.id]))
+	}
+	if m.evaluate != nil && len(m.rows) > 0 {
+		footer = checklistFooter(states[m.rows[m.index].id].detail, w, h)
+	} else {
+		hint := "↑↓ Move   Enter Select   Esc Cancel"
+		if ansi.StringWidth(hint) > w {
+			hint = "↑↓  Enter  Esc"
+		}
+		footer = []string{"", paint("2", hint)}
+	}
+	// Reserve the footer before slicing the viewport so focus never scrolls
+	// behind the description or shortcuts.
+	if len(footer) >= h {
+		footer = footer[len(footer)-h+1:]
+	}
+	limit := h - len(footer)
+	if len(lines) > limit {
+		start := min(max(0, focus-limit+min(3, limit)), len(lines)-limit)
+		lines = lines[start : start+limit]
+	}
+	lines = append(lines, footer...)
+	for i, l := range lines {
+		if l != "" {
+			lines[i] = "  " + ansi.Truncate(l, w, "…")
 		}
 	}
-	for _, id := range m.ids() {
-		if !deps[id] {
-			add(id, "")
-		}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func checklistFooter(detail string, w, h int) []string {
+	hint := "↑↓ Move   Space Toggle   Enter Save   Esc Cancel"
+	if ansi.StringWidth(hint) > w {
+		hint = "↑↓  Space Toggle  Enter Save  Esc"
 	}
-	return rows
+	if ansi.StringWidth(hint) > w {
+		hint = "Space  Enter  Esc"
+	}
+	ret := []string{"", paint("2", strings.Repeat("─", min(64, w)))}
+	rows := min(3, (56+w-1)/w)
+	if h < 10 {
+		rows = min(rows, max(1, h-3))
+		ret = nil
+	}
+	text := strings.Split(ansi.Wrap(detail, w, ""), "\n")
+	for i := 0; i < rows; i++ {
+		line := ""
+		if i < len(text) {
+			line = text[i]
+		}
+		if i == rows-1 && len(text) > rows {
+			line = ansi.Truncate(strings.Join(text[i:], " "), w, "…")
+		}
+		ret = append(ret, paint("2", line))
+	}
+	if h >= 10 {
+		ret = append(ret, "")
+	}
+	return append(ret, paint("2", hint))
 }
 func targets(command, target string) ([]Machine, error) {
 	if target == "local" {

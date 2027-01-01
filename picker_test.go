@@ -1,0 +1,153 @@
+package main
+
+import (
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"strings"
+	"testing"
+)
+
+func windowsReport(t *testing.T) Report {
+	t.Helper()
+	m, err := parse(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Report{Manifest: m, OS: "windows", Selected: Selection{}, Managed: Selection{}, Found: map[string]bool{}}
+	for id := range m.Tools {
+		r.Selected[id] = m.supported(id, r.OS)
+	}
+	return r
+}
+
+func TestPickerTree(t *testing.T) {
+	r := windowsReport(t)
+	p := newPicker(r, installChoices)
+	counts := map[string]int{}
+	for _, row := range p.rows {
+		counts[row.id]++
+		if row.id == "git" && row.section != "Shared dependencies" {
+			t.Error("missing shared heading")
+		}
+		if row.id == "neovim" && row.branch != "        └── " {
+			t.Errorf("incorrect depth: %q", row.branch)
+		}
+	}
+	for id := range r.Manifest.Tools {
+		want := 0
+		if r.Selected[id] {
+			want = 1
+		}
+		if counts[id] != want {
+			t.Error(id, counts[id], want)
+		}
+	}
+	git := p.evaluate(p.choices)["git"]
+	if !git.locked || git.detail != "Required by LazyVim and Tig." {
+		t.Fatal(git)
+	}
+	p.choices["lazyvim"] = false
+	p.choices["lazy"] = false
+	if got := p.evaluate(p.choices)["git"].detail; got != "Required by Tig." {
+		t.Fatal(got)
+	}
+	p.choices["tig"] = false
+	if p.evaluate(p.choices)["git"].locked {
+		t.Fatal("Git still locked")
+	}
+}
+
+func TestExistingDependencyOwnership(t *testing.T) {
+	r := windowsReport(t)
+	for id := range r.Manifest.Tools {
+		r.Found[id] = id != "fd" && id != "rg"
+	}
+	p := newPicker(r, installChoices)
+	p.height = 40
+	if len(p.rows) != 2 || p.rows[0].id != "fd" || p.rows[1].id != "rg" {
+		t.Fatal(p.rows)
+	}
+	if v := ansi.Strip(p.View()); !strings.Contains(v, "Detected") || !strings.Contains(v, "Unsupported") || strings.Count(v, "LazyVim") != 1 || strings.Contains(v, "Shared dependencies") {
+		t.Fatal(v)
+	}
+	r.Managed["tig"] = true
+	p = newPicker(r, manageChoices)
+	p.index = len(p.rows) - 1
+	if p.rows[p.index].id != "git" {
+		t.Fatal(p.rows)
+	}
+	if p.choices["git"] || p.evaluate(p.choices)["git"].locked {
+		t.Fatal("adopted or locked an existing dependency")
+	}
+	space := tea.KeyMsg{Type: tea.KeySpace}
+	p.Update(space)
+	if !p.choices["git"] || r.Managed["git"] {
+		t.Fatal("management edits should be staged until saved")
+	}
+	p.Update(space)
+	if p.choices["git"] || !p.choices["tig"] {
+		t.Fatal("releasing Git should preserve Tig")
+	}
+	r.Found["git"] = false
+	if !p.evaluate(p.choices)["git"].locked {
+		t.Fatal("missing dependency should be locked")
+	}
+}
+
+func TestPickerViewport(t *testing.T) {
+	p := newPicker(windowsReport(t), installChoices)
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 40}, {Width: 32, Height: 12}, {Width: 22, Height: 8}, {Width: 64, Height: 15}} {
+		model, _ := p.Update(size)
+		p = model.(menu)
+		footer := -1
+		for i := range p.rows {
+			p.index = i
+			v := ansi.Strip(p.View())
+			if !strings.Contains(v, "❯") || !strings.Contains(v, "Enter") {
+				t.Fatal(v)
+			}
+			lines := strings.Split(v, "\n")
+			if len(lines) > size.Height {
+				t.Fatal(v)
+			}
+			for j, l := range lines {
+				if ansi.StringWidth(l) >= size.Width {
+					t.Fatal(l)
+				}
+				if strings.Contains(l, "Enter") {
+					if footer != -1 && footer != j {
+						t.Fatal("footer moved")
+					}
+					footer = j
+				}
+			}
+		}
+	}
+}
+
+func TestManagedState(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("RIG_NO_UPDATE_CHECK", "1")
+	if _, err := inspect(Request{Save: Selection{"git": true}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, owned := range []bool{false, true, false} {
+		r, err := inspect(Request{Command: "tools manage"})
+		if err != nil || r.Managed == nil || r.Managed["git"] != owned || !r.Selected["git"] {
+			t.Fatal(r.Managed, r.Selected, err)
+		}
+		q := Request{Command: "tools manage", Ownership: Selection{"git": !owned}}
+		var decoded Request
+		if err = decode(encode(q), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = inspect(decoded); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, err := parseArgs([]string{"tools", "manage", "all"})
+	if err != nil || o.command != "tools manage" || o.target != "all" {
+		t.Fatal(o, err)
+	}
+}

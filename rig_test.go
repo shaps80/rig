@@ -14,7 +14,7 @@ import (
 )
 
 func TestCommands(t *testing.T) {
-	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "--silent"}, {"install", "office"}} {
+	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"tools", "manage", "all"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "--silent"}, {"install", "office"}} {
 		if _, err := parseArgs(args); err != nil {
 			t.Error(args, err)
 		}
@@ -126,17 +126,18 @@ func TestRelease(t *testing.T) {
 func TestMenuLocksAndStandaloneChoices(t *testing.T) {
 	m, _ := parse(example)
 	r := Report{Manifest: m, OS: "darwin", Selected: Selection{"lazyvim": true}}
-	ui := menu{report: &r, rows: []row{{id: "neovim"}, {id: "lazyvim"}}}
+	ui := newPicker(r, installChoices)
+	ui.rows = []row{{id: "neovim"}, {id: "lazyvim"}}
 	space := tea.KeyMsg{Type: tea.KeySpace}
 	ui.Update(space)
-	if r.Selected["neovim"] {
+	if ui.choices["neovim"] {
 		t.Fatal("toggled a required tool")
 	}
 	ui.index = 1
 	ui.Update(space)
 	ui.index = 0
 	ui.Update(space)
-	if !r.Selected["neovim"] || r.Selected["lazyvim"] {
+	if !ui.choices["neovim"] || ui.choices["lazyvim"] {
 		t.Fatal("expected standalone Neovim")
 	}
 }
