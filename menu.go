@@ -23,11 +23,11 @@ func icon(mark string) string {
 
 type row struct{ label, id string }
 type menu struct {
-	title         string
-	rows          []row
-	index, height int
-	accepted      bool
-	report        *Report
+	title, comparison string
+	rows              []row
+	index, height     int
+	accepted          bool
+	report            *Report
 }
 
 func (m menu) Init() tea.Cmd { return nil }
@@ -66,7 +66,9 @@ func (m menu) View() string {
 		return ""
 	}
 	var b strings.Builder
-	if m.title != "" {
+	if m.comparison != "" {
+		fmt.Fprintf(&b, "  %s\n\n", m.comparison)
+	} else if m.title != "" {
 		fmt.Fprintf(&b, "  %s\n\n", paint("1", m.title))
 	}
 	start := 0

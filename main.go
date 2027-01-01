@@ -73,18 +73,24 @@ func header(host Machine, r Report) {
 	}
 	fmt.Printf("\n  %s • %s • %s\n", paint("1", host.name()), platform, arch)
 }
-func showRig(r Report) {
+func comparison(r Report) string {
+	return icon("↑") + " Rig  " + r.Version + " → " + r.Release.Version
+}
+func showChecked(r Report) {
 	if r.Live {
 		fmt.Println("  " + paint("2", "Last checked just now"))
 	} else {
 		fmt.Println("  " + paint("32", age(r.Release.Checked)))
 	}
 	fmt.Println()
+}
+func showRig(r Report) {
+	showChecked(r)
 	switch {
 	case !stable(r.Version):
 		line("○", "Rig · development build")
 	case r.Release.newer(r.Version):
-		line("↑", "Rig  "+r.Version+" → "+r.Release.Version)
+		fmt.Println("  " + comparison(r))
 	case !stable(r.Release.Version):
 		line("!", "Rig  "+r.Version+" · latest version unknown")
 	case !r.Live:
@@ -240,7 +246,11 @@ func process(o options, host Machine) error {
 			line("○", "Sync preview · no configurations changed")
 		}
 	case "update", "update self":
-		showRig(r)
+		if newer && r.Live && interactive {
+			showChecked(r)
+		} else {
+			showRig(r)
+		}
 		if !r.Live {
 			line("!", "Unable to verify current release · no update applied")
 		}
@@ -248,8 +258,7 @@ func process(o options, host Machine) error {
 			if !interactive {
 				return fmt.Errorf("approval requires an interactive terminal")
 			}
-			fmt.Println()
-			i, ok, e := (menu{rows: []row{{label: "Update"}, {label: "Skip"}}}).run()
+			i, ok, e := (menu{comparison: comparison(r), rows: []row{{label: "Update"}, {label: "Skip"}}}).run()
 			if e != nil || !ok {
 				return e
 			}
@@ -263,6 +272,7 @@ func process(o options, host Machine) error {
 				}
 				return nil
 			}
+			fmt.Println("  " + comparison(r))
 		}
 		if o.command == "update" {
 			return review(host, r, false)
