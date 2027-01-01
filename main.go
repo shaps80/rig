@@ -137,37 +137,27 @@ func toolCount(n int, label string) string {
 func showEnvironment(r Report) bool {
 	required := r.Manifest.required(r.Selected)
 	counts := make(map[string]int)
-	var added, absent []string
+	var added []string
 	for _, id := range r.Manifest.ids() {
 		_, status := toolState(r, id, required)
 		counts[status]++
-		switch status {
-		case "New":
+		if status == "New" {
 			added = append(added, r.Manifest.Tools[id].Name)
-		case "Optional":
-			absent = append(absent, r.Manifest.Tools[id].Name)
 		}
 	}
 	fmt.Println("\n  ENVIRONMENT")
 	line("✓", toolCount(counts["Detected"], "installed"))
-	if n := counts["Disabled"]; n > 0 {
+	if n := counts["Disabled"] + counts["Optional"]; n > 0 {
 		line("○", toolCount(n, "disabled"))
 	}
 	if n := counts["Unsupported"]; n > 0 {
 		line("◇", toolCount(n, "unsupported"))
 	}
-	if len(absent) > 0 {
-		label := "optional tools"
-		if len(absent) == 1 {
-			label = "optional tool"
-		}
-		line("?", fmt.Sprintf("%d %s • %s", len(absent), label, strings.Join(absent, ", ")))
-	}
 	missing := missingRequirements(r, required)
 	for _, name := range added {
 		line("○", "New • "+name)
 	}
-	return missing+len(added)+len(absent) > 0
+	return missing+len(added) > 0
 }
 
 func missingRequirements(r Report, required map[string]string) int {

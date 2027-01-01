@@ -38,7 +38,7 @@ func TestEnvironmentStatus(t *testing.T) {
 				t.Errorf("missing %q in %s", s, b)
 			}
 		}
-		for _, unwanted := range []string{"unsupported on this platform", "All dependencies satisfied", "No dependencies required"} {
+		for _, unwanted := range []string{"optional tool", "disabled •", "unsupported on this platform", "All dependencies satisfied", "No dependencies required"} {
 			if strings.Contains(string(b), unwanted) {
 				t.Errorf("unexpected %q in %s", unwanted, b)
 			}
@@ -48,11 +48,13 @@ func TestEnvironmentStatus(t *testing.T) {
 	r.Selected["gh"] = true
 	r.Found["gh"] = false
 	r.Found["tig"] = false
-	check(true, icon("?")+" 2 optional tools • GitHub CLI, Tig")
+	check(false, icon("○")+" 2 tools disabled")
+	r.Selected["gh"] = false
+	check(false, "2 tools disabled")
 	r.Found["tig"] = true
 	r.Found["git"] = false
 	check(true, "1 tool installed", "Missing Git • required by Tig")
 	delete(r.Selected, "gh")
 	r.Found["tig"] = false
-	check(true, "0 tools installed", "1 optional tool • Tig", "New • GitHub CLI")
+	check(true, "0 tools installed", "1 tool disabled", "New • GitHub CLI")
 }
