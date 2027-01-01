@@ -154,7 +154,7 @@ func showEnvironment(r Report) bool {
 		line("○", toolCount(n, "disabled"))
 	}
 	if n := counts["Unsupported"]; n > 0 {
-		line("◇", toolCount(n, "unsupported on this platform"))
+		line("◇", toolCount(n, "unsupported"))
 	}
 	if len(absent) > 0 {
 		label := "optional tools"
@@ -163,15 +163,14 @@ func showEnvironment(r Report) bool {
 		}
 		line("?", fmt.Sprintf("%d %s • %s", len(absent), label, strings.Join(absent, ", ")))
 	}
-	missing := requirements(r)
+	missing := missingRequirements(r, required)
 	for _, name := range added {
 		line("○", "New • "+name)
 	}
 	return missing+len(added)+len(absent) > 0
 }
 
-func requirements(r Report) int {
-	required := r.Manifest.required(r.Selected)
+func missingRequirements(r Report, required map[string]string) int {
 	count := 0
 	for _, id := range r.Manifest.ids() {
 		if parent := required[id]; parent != "" && !r.Found[id] {
@@ -179,6 +178,12 @@ func requirements(r Report) int {
 			count++
 		}
 	}
+	return count
+}
+
+func requirements(r Report) int {
+	required := r.Manifest.required(r.Selected)
+	count := missingRequirements(r, required)
 	if count == 0 {
 		if len(required) == 0 {
 			line("○", "No dependencies required")
