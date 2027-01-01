@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -65,27 +67,33 @@ func age(t time.Time) string {
 	return fmt.Sprintf("Last checked %d %s ago", count, unit)
 }
 func line(mark, text string) { fmt.Println("  " + icon(mark) + " " + text) }
-func header(host Machine, r Report) {
+func header(w io.Writer, host Machine, r Report) {
 	platform := map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux"}[r.OS]
 	arch := map[string]string{"amd64": "x86_64", "arm64": "ARM64"}[r.Arch]
 	if r.OS == "darwin" && r.Arch == "arm64" {
 		arch = "Apple Silicon"
 	}
-	fmt.Printf("\n  %s • %s • %s\n", paint("1", host.name()), platform, arch)
+	if platform == "" {
+		platform = r.OS
+	}
+	if arch == "" {
+		arch = r.Arch
+	}
+	fmt.Fprintf(w, "\n  %s • %s • %s\n", paint("1", host.name()), platform, arch)
 }
 func comparison(r Report) string {
 	return icon("↑") + " Rig  " + r.Version + " → " + r.Release.Version
 }
-func showChecked(r Report) {
+func showChecked(w io.Writer, r Report) {
 	if r.Live {
-		fmt.Println("  " + paint("2", "Last checked just now"))
+		fmt.Fprintln(w, "  "+paint("2", "Last checked just now"))
 	} else {
-		fmt.Println("  " + paint("32", age(r.Release.Checked)))
+		fmt.Fprintln(w, "  "+paint("32", age(r.Release.Checked)))
 	}
-	fmt.Println()
+	fmt.Fprintln(w)
 }
 func showRig(r Report) {
-	showChecked(r)
+	showChecked(os.Stdout, r)
 	switch {
 	case !stable(r.Version):
 		line("○", "Rig • development build")
@@ -216,7 +224,7 @@ func process(o options, host Machine) error {
 	}
 	silent := o.silent
 	if !silent {
-		header(host, r)
+		header(os.Stdout, host, r)
 	}
 	newer := r.Release.newer(r.Version)
 	switch o.command {
@@ -246,7 +254,7 @@ func process(o options, host Machine) error {
 		}
 	case "update", "update self":
 		if newer && r.Live && interactive {
-			showChecked(r)
+			showChecked(os.Stdout, r)
 		} else {
 			showRig(r)
 		}
@@ -284,6 +292,20 @@ func process(o options, host Machine) error {
 }
 func showUpdate(r Release) {
 	line("↑", "Rig "+r.Version+" available • run 'rig update self'")
+}
+
+var errReported = errors.New("machine error already displayed")
+
+func machineError(w io.Writer, host Machine, err error) {
+	if missing, ok := err.(missingRig); ok {
+		r := Report{OS: missing.os, Arch: missing.arch, Live: true}
+		header(w, host, r)
+		showChecked(w, r)
+		fmt.Fprintln(w, "  "+icon("✗")+" "+missing.Error())
+		fmt.Fprintln(w, "\n  Run '"+paint("32", "rig install")+"' for that machine.")
+		return
+	}
+	fmt.Fprintf(w, "\n  %s\n  %s %v\n", paint("1", host.name()), icon("✗"), err)
 }
 
 func run(args []string) error {
@@ -336,22 +358,19 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	failures := 0
+	var result error
 	for _, host := range list {
 		if e := process(o, host); e != nil {
-			fmt.Fprintf(os.Stderr, "  %s %s • %v\n", icon("✗"), host.name(), e)
-			failures++
+			machineError(os.Stderr, host, e)
+			result = errReported
 		}
 	}
-	if failures > 0 {
-		return fmt.Errorf("%d machine(s) could not complete the request", failures)
-	}
-	return nil
+	return result
 }
 func main() {
 	args := os.Args[1:]
 	err := run(args)
-	if err != nil {
+	if err != nil && err != errReported {
 		fmt.Fprintln(os.Stderr, "rig:", err)
 	}
 	internal := len(args) > 0 && (args[0] == "__worker" || args[0] == "__refresh")

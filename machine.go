@@ -114,6 +114,29 @@ func ps(code string) []string {
 	}
 	return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw)}
 }
+
+type missingRig struct{ os, arch string }
+
+func (missingRig) Error() string { return "Rig is not installed." }
+
+func probeResult(probe string) error {
+	if probe == "present" {
+		return nil
+	}
+	fields := strings.Fields(strings.ToLower(probe))
+	if len(fields) != 3 || fields[0] != "missing" {
+		return fmt.Errorf("unrecognized Rex shell response")
+	}
+	arch := fields[2]
+	switch arch {
+	case "x86_64":
+		arch = "amd64"
+	case "aarch64":
+		arch = "arm64"
+	}
+	return missingRig{fields[1], arch}
+}
+
 func (m *Machine) connect(install bool) error {
 	if m.local() {
 		return nil
@@ -121,22 +144,17 @@ func (m *Machine) connect(install bool) error {
 	if _, err := rex(7*time.Second, "-S", m.Label, "ls", "--json"); err != nil {
 		return err
 	}
-	probe, err := m.run("/bin/sh", "-c", `case "$(uname)" in Darwin|Linux) if test -x "$HOME/.local/bin/rig"; then echo present; else echo missing; fi;; esac`)
+	probe, err := m.run("/bin/sh", "-c", `case "$(uname)" in Darwin|Linux) if test -x "$HOME/.local/bin/rig"; then echo present; else echo missing "$(uname -s)" "$(uname -m)"; fi;; esac`)
 	if err != nil || probe == "" {
 		m.Windows = true
-		probe, err = m.run(ps(`if(Test-Path "$HOME\.local\bin\rig.exe"){'present'}else{'missing'}`)...)
+		probe, err = m.run(ps(`if(Test-Path "$HOME\.local\bin\rig.exe"){'present'}else{$arch=$env:PROCESSOR_ARCHITEW6432; if(!$arch){$arch=$env:PROCESSOR_ARCHITECTURE}; "missing windows $arch"}`)...)
 	}
 	if err != nil {
 		return err
 	}
-	if probe == "present" {
-		return nil
-	}
-	if probe != "missing" {
-		return fmt.Errorf("unrecognized Rex shell response")
-	}
-	if !install {
-		return fmt.Errorf("Rig missing • run 'rig install %s'", m.Label)
+	err = probeResult(probe)
+	if _, missing := err.(missingRig); !missing || !install {
+		return err
 	}
 	if m.Windows {
 		_, err = m.run(ps("$ErrorActionPreference='Stop'\n" + bootstrapPS)...)
