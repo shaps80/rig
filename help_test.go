@@ -11,7 +11,20 @@ import (
 	"testing"
 )
 
+func TestHelpFooterColour(t *testing.T) {
+	old := colors
+	defer func() { colors = old }()
+	colors = true
+	text, err := helpText("")
+	if err != nil || !strings.HasSuffix(text, "\n\nRun '\x1b[32mrig update self\x1b[0m' to update Rig itself.\n") {
+		t.Fatal(text, err)
+	}
+}
+
 func TestHelp(t *testing.T) {
+	old := colors
+	defer func() { colors = old }()
+	colors = false
 	text, err := helpText("")
 	if err != nil || !strings.HasPrefix(text, "Rig "+version+"\n\nUSAGE:") {
 		t.Fatal(text, err)

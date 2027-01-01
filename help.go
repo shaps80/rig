@@ -76,7 +76,7 @@ func helpText(command string) (string, error) {
 	b.WriteString("  -h, --help      Show help.\n")
 	if command == "" {
 		b.WriteString("\nRun 'rig <command> --help' for command details.\n")
-		b.WriteString("\nRun 'rig update self' to update Rig itself.\n")
+		b.WriteString("\nRun '" + paint("32", "rig update self") + "' to update Rig itself.\n")
 	}
 	return b.String(), nil
 }
