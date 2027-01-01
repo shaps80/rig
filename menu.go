@@ -33,8 +33,8 @@ type summary struct {
 	items []string
 }
 type itemState struct {
-	locked bool
-	detail string
+	locked              bool
+	detail, description string
 }
 type menu struct {
 	title, comparison    string
@@ -189,7 +189,7 @@ func (m menu) View() string {
 		lines = append(lines, m.itemLine(i, w, states[item.id]))
 	}
 	if m.evaluate != nil && len(m.rows) > 0 {
-		footer = checklistFooter(states[m.rows[m.index].id].detail, w, h)
+		footer = checklistFooter(states[m.rows[m.index].id], w, h)
 	} else {
 		footer = []string{"", keyHints(w, false)}
 	}
@@ -239,14 +239,27 @@ func keyHints(width int, checklist bool) string {
 	return "space enter esc"
 }
 
-func checklistFooter(detail string, w, h int) []string {
-	ret := []string{"", paint("2", strings.Repeat("─", min(64, w)))}
-	rows := min(3, (56+w-1)/w)
-	if h < 10 {
-		rows = min(rows, max(1, h-3))
-		ret = nil
+func checklistFooter(state itemState, w, h int) []string {
+	var ret []string
+	if h >= 12 {
+		ret = []string{"", paint("2", strings.Repeat("─", min(64, w)))}
 	}
-	text := strings.Split(ansi.Wrap(detail, w, ""), "\n")
+	rows := min(3, (56+w-1)/w)
+	text := strings.Split(ansi.Wrap(state.detail, w, ""), "\n")
+	if state.description != "" {
+		desc := strings.Split(ansi.Wrap(state.description, w, ""), "\n")
+		rows += min(2, (44+w-1)/w)
+		rows = min(rows, max(2, h-len(ret)-5))
+		// Reserve space for the status even when the description wraps.
+		limit := max(1, rows-len(text))
+		if len(desc) > limit {
+			desc[limit-1] = ansi.Truncate(strings.Join(desc[limit-1:], " "), w, "…")
+			desc = desc[:limit]
+		}
+		text = append(desc, text...)
+	} else {
+		rows = min(rows, max(1, h-len(ret)-5))
+	}
 	for i := 0; i < rows; i++ {
 		line := ""
 		if i < len(text) {

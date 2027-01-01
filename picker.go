@@ -138,6 +138,9 @@ func newPicker(r Report, mode pickerMode) menu {
 		states := map[string]itemState{}
 		for id := range visible {
 			state := itemState{detail: r.Manifest.Tools[id].Description}
+			if manage {
+				state.description = state.detail
+			}
 			parents := reasons[id]
 			switch {
 			case len(parents) > 0:

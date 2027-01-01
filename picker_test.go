@@ -93,36 +93,38 @@ func TestExistingDependencyOwnership(t *testing.T) {
 }
 
 func TestPickerViewport(t *testing.T) {
-	p := newPicker(windowsReport(t), installChoices)
-	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 40}, {Width: 32, Height: 12}, {Width: 22, Height: 8}, {Width: 64, Height: 15}} {
-		model, _ := p.Update(size)
-		p = model.(menu)
-		footer := -1
-		for i := range p.rows {
-			p.index = i
-			v := ansi.Strip(p.View())
-			if !strings.Contains(v, "❯") || !strings.Contains(v, "enter") {
-				t.Fatal(v)
-			}
-			lines := strings.Split(v, "\n")
-			if len(lines) > size.Height {
-				t.Fatal(v)
-			}
-			for j, l := range lines {
-				if ansi.StringWidth(l) >= size.Width {
-					t.Fatal(l)
+	for _, mode := range []pickerMode{installChoices, manageChoices} {
+		p := newPicker(windowsReport(t), mode)
+		for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 40}, {Width: 32, Height: 12}, {Width: 22, Height: 8}, {Width: 64, Height: 15}} {
+			model, _ := p.Update(size)
+			p = model.(menu)
+			footer := -1
+			for i := range p.rows {
+				p.index = i
+				v := ansi.Strip(p.View())
+				if !strings.Contains(v, "❯") || !strings.Contains(v, "enter") {
+					t.Fatal(v)
 				}
-				if strings.Contains(l, "enter") {
-					if footer != -1 && footer != j {
-						t.Fatal("footer moved")
+				lines := strings.Split(v, "\n")
+				if len(lines) > size.Height {
+					t.Fatal(v)
+				}
+				for j, l := range lines {
+					if ansi.StringWidth(l) >= size.Width {
+						t.Fatal(l)
 					}
-					footer = j
+					if strings.Contains(l, "enter") {
+						if footer != -1 && footer != j {
+							t.Fatal("footer moved")
+						}
+						footer = j
+					}
 				}
 			}
 		}
 	}
-}
 
+}
 func TestManagedState(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -215,7 +217,7 @@ func TestManageTree(t *testing.T) {
 	if p.choices["git"] {
 		t.Fatal("Git should unlock once every parent is deselected")
 	}
-	if !strings.Contains(ansi.Strip(p.View()), "Installed • Unmanaged\n\n\n  ↑↓") {
+	if !strings.Contains(ansi.Strip(p.View()), "Version control\n  Installed • Unmanaged\n\n\n  ↑↓") {
 		t.Fatal(p.View())
 	}
 }
