@@ -390,7 +390,10 @@ func run(args []string) error {
 		return err
 	}
 	var result error
-	for _, host := range list {
+	for i, host := range list {
+		if i > 0 {
+			fmt.Println("\n  " + divider(contentWidth()))
+		}
 		if e := process(o, host); e != nil {
 			machineError(os.Stderr, host, e)
 			result = errReported

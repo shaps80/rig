@@ -127,12 +127,16 @@ func (m menu) summaryLines(w int) []string {
 	return lines
 }
 
-func (m menu) printSummaries() {
+func contentWidth() int {
 	w, _, err := term.GetSize(int(os.Stdout.Fd()))
-	if err != nil {
+	if err != nil || w <= 0 {
 		w = 80
 	}
-	lines := m.summaryLines(max(1, w-3))
+	return max(1, w-3)
+}
+
+func (m menu) printSummaries() {
+	lines := m.summaryLines(contentWidth())
 	if len(lines) == 0 {
 		return
 	}
@@ -239,10 +243,14 @@ func keyHints(width int, checklist bool) string {
 	return "space enter esc"
 }
 
+func divider(width int) string {
+	return paint("2", strings.Repeat("─", min(64, width)))
+}
+
 func checklistFooter(state itemState, w, h int) []string {
 	var ret []string
 	if h >= 12 {
-		ret = []string{"", paint("2", strings.Repeat("─", min(64, w)))}
+		ret = []string{"", divider(w)}
 	}
 	rows := min(3, (56+w-1)/w)
 	text := strings.Split(ansi.Wrap(state.detail, w, ""), "\n")
