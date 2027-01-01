@@ -66,7 +66,9 @@ func (m menu) View() string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "  %s\n\n", paint("1", m.title))
+	if m.title != "" {
+		fmt.Fprintf(&b, "  %s\n\n", paint("1", m.title))
+	}
 	start := 0
 	end := len(m.rows)
 	if limit := m.height - 6; limit > 0 && limit < end {

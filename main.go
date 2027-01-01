@@ -248,11 +248,12 @@ func process(o options, host Machine) error {
 			if !interactive {
 				return fmt.Errorf("approval requires an interactive terminal")
 			}
-			i, ok, e := (menu{title: "Update Rig on " + host.name() + " to " + r.Release.Version + "?", rows: []row{{label: "Skip"}, {label: "Update Rig"}}}).run()
+			fmt.Println()
+			i, ok, e := (menu{rows: []row{{label: "Update"}, {label: "Skip"}}}).run()
 			if e != nil || !ok {
 				return e
 			}
-			if i == 1 {
+			if i == 0 {
 				if _, e := host.query(Request{Upgrade: r.Release.Version}); e != nil {
 					return e
 				}
