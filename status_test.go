@@ -1,0 +1,51 @@
+package main
+
+import (
+	"io"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestEnvironmentStatus(t *testing.T) {
+	r := Report{OS: "darwin", Manifest: Manifest{Tools: map[string]Tool{
+		"git": {Name: "Git"}, "tig": {Name: "Tig", Dependencies: []string{"git"}},
+		"gh": {Name: "GitHub CLI"}, "win": {Name: "Windows tool", Platforms: []string{"windows"}},
+	}}, Selected: Selection{"git": false, "tig": true, "gh": false}, Found: map[string]bool{"git": true, "tig": true, "gh": true}}
+	check := func(changes bool, want ...string) {
+		t.Helper()
+		f, err := os.CreateTemp(t.TempDir(), "status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		orig := os.Stdout
+		os.Stdout = f
+		got := showEnvironment(r)
+		os.Stdout = orig
+		if _, err = f.Seek(0, 0); err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != changes {
+			t.Fatalf("unexpected review state %v: %s", got, b)
+		}
+		for _, s := range want {
+			if !strings.Contains(string(b), s) {
+				t.Errorf("missing %q in %s", s, b)
+			}
+		}
+		if strings.Contains(string(b), "Missing Git") && strings.Contains(string(b), "All dependencies satisfied") {
+			t.Error("false success")
+		}
+	}
+	check(false, "2 tools installed", "1 tool disabled", "1 tool unsupported", "All dependencies satisfied")
+	r.Found["git"] = false
+	check(true, "1 tool installed", "Missing Git · required by Tig")
+	delete(r.Selected, "gh")
+	r.Found["tig"] = false
+	check(true, "0 tools installed", "1 tool not detected · Tig", "New · GitHub CLI")
+}

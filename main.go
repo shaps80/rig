@@ -120,17 +120,61 @@ func showTools(r Report) {
 		line(mark, fmt.Sprintf("%-16s %-15s %s", t.Name, status, t.Description))
 	}
 }
+func toolCount(n int, label string) string {
+	noun := "tools"
+	if n == 1 {
+		noun = "tool"
+	}
+	return fmt.Sprintf("%d %s %s", n, noun, label)
+}
+
+func showEnvironment(r Report) bool {
+	required := r.Manifest.required(r.Selected)
+	counts := make(map[string]int)
+	var added, absent []string
+	for _, id := range r.Manifest.ids() {
+		_, status := toolState(r, id, required)
+		counts[status]++
+		switch status {
+		case "New":
+			added = append(added, r.Manifest.Tools[id].Name)
+		case "Not detected":
+			absent = append(absent, r.Manifest.Tools[id].Name)
+		}
+	}
+	fmt.Println("\n  ENVIRONMENT")
+	line("✓", toolCount(counts["Detected"], "installed"))
+	if n := counts["Disabled"]; n > 0 {
+		line("○", toolCount(n, "disabled"))
+	}
+	if n := counts["Unsupported"]; n > 0 {
+		line("◇", toolCount(n, "unsupported on this platform"))
+	}
+	if len(absent) > 0 {
+		line("!", toolCount(len(absent), "not detected")+" · "+strings.Join(absent, ", "))
+	}
+	missing := requirements(r)
+	for _, name := range added {
+		line("○", "New · "+name)
+	}
+	return missing+len(added)+len(absent) > 0
+}
+
 func requirements(r Report) int {
 	required := r.Manifest.required(r.Selected)
 	count := 0
 	for _, id := range r.Manifest.ids() {
 		if parent := required[id]; parent != "" && !r.Found[id] {
-			line("!", r.Manifest.Tools[id].Name+" · required by "+r.Manifest.Tools[parent].Name)
+			line("!", "Missing "+r.Manifest.Tools[id].Name+" · required by "+r.Manifest.Tools[parent].Name)
 			count++
 		}
 	}
 	if count == 0 {
-		line("✓", "Selected dependencies detected")
+		if len(required) == 0 {
+			line("○", "No dependencies required")
+		} else {
+			line("✓", "All dependencies satisfied")
+		}
 	}
 	return count
 }
@@ -173,16 +217,7 @@ func process(o options, host Machine) error {
 	switch o.command {
 	case "status":
 		showRig(r)
-		fmt.Printf("\n  %s • %d tools\n", r.Manifest.Name, len(r.Manifest.Tools))
-		missing := requirements(r)
-		changes := 0
-		for _, id := range r.Manifest.ids() {
-			if _, known := r.Selected[id]; !known {
-				line("○", "New · "+r.Manifest.Tools[id].Name)
-				changes++
-			}
-		}
-		if newer || missing+changes > 0 {
+		if showEnvironment(r) || newer {
 			fmt.Println("\n  Run 'rig update' to review changes.")
 		}
 	case "tools":
