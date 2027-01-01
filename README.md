@@ -1,12 +1,8 @@
 # Rig
 
-Manage a developer environment on this machine or another machine connected through Rex.
-
-**Phase 1** installs and updates Rig itself. You can explore detected tools, choose an environment and save selections. Rig doesn't install other tools, modify Git settings, link configuration files or sync changes yet.
+Discover installed tools, check dependencies and save tool selections for each machine.
 
 ## Install Rig
-
-Choose one command. No Go, Git, Homebrew or Rex required. The installers download the latest stable GitHub release for x86-64 or ARM64, verify its SHA-256 checksum and check the executable version.
 
 ### macOS and Linux
 
@@ -32,11 +28,11 @@ Review the [shell](install/install.sh) or [PowerShell](install/install.ps1) inst
 rig install
 ```
 
-Choose a machine, then use ↑/↓ to move, Space to toggle tools, Enter to save or Esc to cancel. Supported tools start selected. Required dependencies stay locked until you deselect every parent requiring them. You can keep an unlocked dependency on its own. Deselecting never uninstalls anything.
+Choose a machine, then use ↑/↓ to move, Space to toggle tools, Enter to save or Esc to cancel. Supported tools start selected. Required dependencies stay locked until you deselect every parent requiring them. You can keep an unlocked dependency on its own. Saving your choices leaves installed tools unchanged.
 
-| Command | What works today |
+| Command | Description |
 | --- | --- |
-| `rig install` | Review and save tool choices for one machine. Bootstrap Rig there if missing. |
+| `rig install` | Review and save tool choices for one machine. Install Rig there if needed. |
 | `rig install --silent` | Save existing choices or initial defaults without prompting. Defaults to local. |
 | `rig tools` | List tools, descriptions, platform support and detection results. |
 | `rig status` | Check Rig's latest version, new tools and missing dependencies. |
@@ -46,11 +42,11 @@ Choose a machine, then use ↑/↓ to move, Space to toggle tools, Enter to save
 | `rig sync` | Preview the dependency check. No files are synchronized. |
 | `rig --version` | Print the installed Rig version. |
 
-Detection uses executable lookup and conventional locations for LazyVim, lazy.nvim and Oh My Zsh. Results reflect the target process's PATH. Full diagnostics, per-tool version checks and package installation come later.
+Detection uses executable lookup and conventional locations for LazyVim, lazy.nvim and Oh My Zsh. Results reflect the target process's PATH.
 
 ## Connected machines
 
-With Rex running, Rig reads the current labels from `rex hosts --json`. Select a machine interactively or pass its label. Use `local` to bypass discovery. Without a terminal or other machines, the default is **This Machine**.
+Rig discovers connected machines through Rex. Select a machine interactively or pass its label. Use `local` to bypass discovery. Without a terminal or other machines, the default is **This Machine**.
 
 ```sh
 rig install "My Laptop"
@@ -79,11 +75,9 @@ name = "Tig"
 description = "Interactive Git browser"
 command = "tig"
 dependencies = ["git"]
-config = "tig"
-providers = { darwin = "brew:tig", linux = "apt:tig" }
 ```
 
-Tool IDs are unique within the manifest. Dependencies reference IDs. Missing IDs and cycles are errors. Use `platforms = ["darwin", "linux", "windows"]` to restrict support. The optional config and provider fields describe future installation behaviour.
+Tool IDs are unique within the manifest. Dependencies reference IDs. Missing IDs and cycles are errors. Use `platforms = ["darwin", "linux", "windows"]` to restrict support.
 
 Machine-local choices live in `~/.local/state/rig/<name>-selections.json`. New tools in an existing environment await review. Rig respects XDG_CONFIG_HOME and XDG_STATE_HOME. Set RIG_BIN_DIR for an isolated bootstrap without PATH edits. Remote commands expect the standard installation location.
 
@@ -97,5 +91,3 @@ go vet ./...
 go run . tools local
 ./scripts/build v0.1.0
 ```
-
-The release script creates six executables and checksums.txt in dist/. Publish them together on a stable GitHub release. Use patch increments during development.
