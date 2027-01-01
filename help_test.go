@@ -68,7 +68,7 @@ func TestBareRigChecksLive(t *testing.T) {
 		return string(data)
 	}
 	for range 2 {
-		if !strings.HasSuffix(output(), "Rig v0.1.1 available · run 'rig update self'\n") {
+		if !strings.HasSuffix(output(), "Rig v0.1.1 available • run 'rig update self'\n") {
 			t.Fatal("missing live notice")
 		}
 	}

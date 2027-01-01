@@ -27,7 +27,7 @@ func parseArgs(args []string) (options, error) {
 			args = args[1:]
 		}
 	default:
-		return o, fmt.Errorf("unknown command %q · see rig help", o.command)
+		return o, fmt.Errorf("unknown command %q • see rig help", o.command)
 	}
 	for _, a := range args[1:] {
 		if a == "--silent" && o.command == "install" {
@@ -88,11 +88,11 @@ func showRig(r Report) {
 	showChecked(r)
 	switch {
 	case !stable(r.Version):
-		line("○", "Rig · development build")
+		line("○", "Rig • development build")
 	case r.Release.newer(r.Version):
 		fmt.Println("  " + comparison(r))
 	case !stable(r.Release.Version):
-		line("!", "Rig  "+r.Version+" · latest version unknown")
+		line("!", "Rig  "+r.Version+" • latest version unknown")
 	case !r.Live:
 		line("○", "Rig "+r.Version+" "+paint("2", "<stable>"))
 	default:
@@ -115,7 +115,7 @@ func toolState(r Report, id string, required map[string]string) (string, string)
 	if required[id] != "" {
 		return "!", "Missing"
 	}
-	return "○", "Not detected"
+	return "?", "Optional"
 }
 func showTools(r Report) {
 	fmt.Printf("\n    %-16s %-15s %s\n", "TOOL", "STATUS", "DESCRIPTION")
@@ -144,7 +144,7 @@ func showEnvironment(r Report) bool {
 		switch status {
 		case "New":
 			added = append(added, r.Manifest.Tools[id].Name)
-		case "Not detected":
+		case "Optional":
 			absent = append(absent, r.Manifest.Tools[id].Name)
 		}
 	}
@@ -157,11 +157,15 @@ func showEnvironment(r Report) bool {
 		line("◇", toolCount(n, "unsupported on this platform"))
 	}
 	if len(absent) > 0 {
-		line("!", toolCount(len(absent), "not detected")+" · "+strings.Join(absent, ", "))
+		label := "optional tools"
+		if len(absent) == 1 {
+			label = "optional tool"
+		}
+		line("?", fmt.Sprintf("%d %s • %s", len(absent), label, strings.Join(absent, ", ")))
 	}
 	missing := requirements(r)
 	for _, name := range added {
-		line("○", "New · "+name)
+		line("○", "New • "+name)
 	}
 	return missing+len(added)+len(absent) > 0
 }
@@ -171,7 +175,7 @@ func requirements(r Report) int {
 	count := 0
 	for _, id := range r.Manifest.ids() {
 		if parent := required[id]; parent != "" && !r.Found[id] {
-			line("!", "Missing "+r.Manifest.Tools[id].Name+" · required by "+r.Manifest.Tools[parent].Name)
+			line("!", "Missing "+r.Manifest.Tools[id].Name+" • required by "+r.Manifest.Tools[parent].Name)
 			count++
 		}
 	}
@@ -236,14 +240,14 @@ func process(o options, host Machine) error {
 			return err
 		}
 	case "doctor":
-		line("✓", "Manifest and dependency graph · "+r.Manifest.Name)
+		line("✓", "Manifest and dependency graph • "+r.Manifest.Name)
 		line("✓", "Rig "+r.Version)
 		requirements(r)
 	case "sync":
 		if requirements(r) > 0 {
-			line("!", "Sync blocked · run 'rig update' to review dependencies")
+			line("!", "Sync blocked • run 'rig update' to review dependencies")
 		} else {
-			line("○", "Sync preview · no configurations changed")
+			line("○", "Sync preview • no configurations changed")
 		}
 	case "update", "update self":
 		if newer && r.Live && interactive {
@@ -252,7 +256,7 @@ func process(o options, host Machine) error {
 			showRig(r)
 		}
 		if !r.Live {
-			line("!", "Unable to verify current release · no update applied")
+			line("!", "Unable to verify current release • no update applied")
 		}
 		if newer && r.Live {
 			if !interactive {
@@ -284,7 +288,7 @@ func process(o options, host Machine) error {
 	return nil
 }
 func showUpdate(r Release) {
-	line("↑", "Rig "+r.Version+" available · run 'rig update self'")
+	line("↑", "Rig "+r.Version+" available • run 'rig update self'")
 }
 
 func run(args []string) error {
@@ -340,7 +344,7 @@ func run(args []string) error {
 	failures := 0
 	for _, host := range list {
 		if e := process(o, host); e != nil {
-			fmt.Fprintf(os.Stderr, "  %s %s · %v\n", icon("✗"), host.name(), e)
+			fmt.Fprintf(os.Stderr, "  %s %s • %v\n", icon("✗"), host.name(), e)
 			failures++
 		}
 	}

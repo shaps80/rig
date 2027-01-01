@@ -18,7 +18,7 @@ func paint(code, text string) string {
 	return "\x1b[" + code + "m" + text + "\x1b[0m"
 }
 func icon(mark string) string {
-	return paint(map[string]string{"✓": "32", "↑": "36", "!": "33", "✗": "31", "○": "2", "◇": "2"}[mark], mark)
+	return paint(map[string]string{"✓": "32", "↑": "36", "!": "33", "?": "36", "✗": "31", "○": "2", "◇": "2"}[mark], mark)
 }
 
 type row struct{ label, id string }

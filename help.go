@@ -36,7 +36,7 @@ func helpText(command string) (string, error) {
 			}
 		}
 		if description == "" {
-			return "", fmt.Errorf("unknown command %q · see rig help", command)
+			return "", fmt.Errorf("unknown command %q • see rig help", command)
 		}
 		fmt.Fprintf(&b, "OVERVIEW: %s\n\nUSAGE: rig %s [machine]", description, command)
 		if command == "install" {

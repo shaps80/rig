@@ -43,9 +43,14 @@ func TestEnvironmentStatus(t *testing.T) {
 		}
 	}
 	check(false, "2 tools installed", "1 tool disabled", "1 tool unsupported", "All dependencies satisfied")
+	r.Selected["gh"] = true
+	r.Found["gh"] = false
+	r.Found["tig"] = false
+	check(true, icon("?")+" 2 optional tools • GitHub CLI, Tig", "All dependencies satisfied")
+	r.Found["tig"] = true
 	r.Found["git"] = false
-	check(true, "1 tool installed", "Missing Git · required by Tig")
+	check(true, "1 tool installed", "Missing Git • required by Tig")
 	delete(r.Selected, "gh")
 	r.Found["tig"] = false
-	check(true, "0 tools installed", "1 tool not detected · Tig", "New · GitHub CLI")
+	check(true, "0 tools installed", "1 optional tool • Tig", "New • GitHub CLI")
 }

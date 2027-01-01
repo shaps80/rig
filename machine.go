@@ -136,7 +136,7 @@ func (m *Machine) connect(install bool) error {
 		return fmt.Errorf("unrecognized Rex shell response")
 	}
 	if !install {
-		return fmt.Errorf("Rig missing · run 'rig install %s'", m.Label)
+		return fmt.Errorf("Rig missing • run 'rig install %s'", m.Label)
 	}
 	if m.Windows {
 		_, err = m.run(ps("$ErrorActionPreference='Stop'\n" + bootstrapPS)...)
