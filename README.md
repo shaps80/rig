@@ -6,23 +6,19 @@ Discover installed tools, check dependencies and save tool selections for each m
 
 ### macOS and Linux
 
-Run in a terminal with curl and either shasum or sha256sum.
-
 ```sh
 curl -fsSL https://raw.githubusercontent.com/shaps80/rig/main/install/install.sh | sh
 ```
 
-### Windows
-
-Run in PowerShell.
+### Windows PowerShell
 
 ```powershell
 irm https://raw.githubusercontent.com/shaps80/rig/main/install/install.ps1 | iex
 ```
 
-Review the [shell](install/install.sh) or [PowerShell](install/install.ps1) installer before running. Both install into `~/.local/bin` and refuse to overwrite an existing executable. If needed, the installer adds the directory to your user PATH for future sessions. Fish users get a command to run. Use the full path printed by the installer in your current terminal if needed.
-
 ## Get started
+
+Run `rig --help` for an overview or start by choosing your tools.
 
 ```sh
 rig install
@@ -39,7 +35,7 @@ Choose a machine, then use ↑/↓ to move, Space to toggle tools, Enter to save
 | `rig doctor` | Validate the manifest and check selected dependencies. |
 | `rig update` | Review a Rig update and tool selections. |
 | `rig update self` | Check and update only the Rig executable, with approval. |
-| `rig sync` | Preview the dependency check. No files are synchronized. |
+| `rig sync` | Check whether dependencies are ready for sync. |
 | `rig --version` | Print the installed Rig version. |
 
 Detection uses executable lookup and conventional locations for LazyVim, lazy.nvim and Oh My Zsh. Results reflect the target process's PATH.

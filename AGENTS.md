@@ -1,3 +1,7 @@
+## User-facing copy
+
+Write every README, help screen, prompt, diagnostic, installer message and release note as finished product copy. Describe only what users can do in the current release. Keep development phases, testing notes, implementation rationale, discarded alternatives and roadmap commentary out of user-facing text. Include instructions only where the user needs to act. Review the rendered output before publishing.
+
 ### Phase 1 — Foundation
 
 - Create shaps80/rig as a private repository initially.

@@ -1,0 +1,74 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+var commands = []struct{ name, description string }{
+	{"install", "Save tool selections for one machine."},
+	{"tools", "List tools and their status."},
+	{"status", "Check for Rig updates and missing dependencies."},
+	{"update", "Update Rig and review tool selections."},
+	{"update self", "Update only Rig."},
+	{"doctor", "Validate the manifest and check dependencies."},
+	{"sync", "Check whether dependencies are ready for sync."},
+}
+
+func isHelp(arg string) bool {
+	return arg == "help" || arg == "--help" || arg == "-h"
+}
+
+func helpText(command string) (string, error) {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Rig %s\n\n", version)
+	if command == "" {
+		b.WriteString("USAGE: rig <command> [machine] [options]\n\nCOMMANDS:\n")
+		for _, c := range commands {
+			fmt.Fprintf(&b, "  %-16s%s\n", c.name, c.description)
+		}
+	} else {
+		description := ""
+		for _, c := range commands {
+			if command == c.name {
+				description = c.description
+				break
+			}
+		}
+		if description == "" {
+			return "", fmt.Errorf("unknown command %q · see rig help", command)
+		}
+		fmt.Fprintf(&b, "OVERVIEW: %s\n\nUSAGE: rig %s [machine]", description, command)
+		if command == "install" {
+			b.WriteString(" [--silent]")
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("\nARGUMENTS:\n  <machine>       A Rex host name or 'local' for this machine.\n")
+	if command == "" {
+		b.WriteString("                  Use 'all' for every machine. Install takes one machine.\n")
+	} else if command != "install" {
+		b.WriteString("                  Use 'all' for every machine.\n")
+	}
+	b.WriteString("                  Omit to choose interactively.\n\nOPTIONS:\n")
+	if command == "install" {
+		b.WriteString("  --silent        Save choices without prompting. Defaults to local.\n")
+	}
+	if command == "" {
+		b.WriteString("  -v, --version   Show the installed version.\n")
+	}
+	b.WriteString("  -h, --help      Show help.\n")
+	if command == "" {
+		b.WriteString("\nRun 'rig <command> --help' for command details.\n")
+	}
+	return b.String(), nil
+}
+
+func printHelp(args []string) error {
+	text, err := helpText(strings.Join(args, " "))
+	if err != nil {
+		return err
+	}
+	fmt.Print(text)
+	return nil
+}

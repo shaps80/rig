@@ -8,19 +8,6 @@ import (
 	"time"
 )
 
-const help = `Rig • developer environments
-
-  rig install [machine] [--silent]    Select tools for a machine
-  rig tools [machine|all]             List the environment and detected tools
-  rig status [machine|all]            Check Rig and local requirements
-  rig doctor [machine|all]            Inspect the setup
-  rig update [machine|all]            Review Rig updates and tool choices
-  rig update self [machine|all]       Update only Rig
-  rig sync [machine|all]              Preview dependency checks
-
-Use local for this machine or a Rex host label for another machine.
-Omit the machine to choose interactively.`
-
 type options struct {
 	command, target string
 	silent          bool
@@ -251,14 +238,16 @@ func process(o options, host Machine) error {
 	return nil
 }
 func run(args []string) error {
-	if len(args) == 0 {
-		fmt.Println(help)
-		return nil
+	if len(args) == 0 || isHelp(args[0]) {
+		if len(args) > 0 {
+			args = args[1:]
+		}
+		return printHelp(args)
+	}
+	if len(args) > 1 && strings.HasPrefix(args[len(args)-1], "-") && isHelp(args[len(args)-1]) {
+		return printHelp(args[:len(args)-1])
 	}
 	switch args[0] {
-	case "help", "--help", "-h":
-		fmt.Println(help)
-		return nil
 	case "version", "--version", "-v":
 		fmt.Println("rig", version)
 		return nil
