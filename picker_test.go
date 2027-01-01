@@ -103,7 +103,7 @@ func TestPickerViewport(t *testing.T) {
 		for i := range p.rows {
 			p.index = i
 			v := ansi.Strip(p.View())
-			if !strings.Contains(v, "❯") || !strings.Contains(v, "Enter") {
+			if !strings.Contains(v, "❯") || !strings.Contains(v, "enter") {
 				t.Fatal(v)
 			}
 			lines := strings.Split(v, "\n")
@@ -114,7 +114,7 @@ func TestPickerViewport(t *testing.T) {
 				if ansi.StringWidth(l) >= size.Width {
 					t.Fatal(l)
 				}
-				if strings.Contains(l, "Enter") {
+				if strings.Contains(l, "enter") {
 					if footer != -1 && footer != j {
 						t.Fatal("footer moved")
 					}
@@ -198,5 +198,34 @@ func TestManageTree(t *testing.T) {
 	}
 	if !strings.Contains(ansi.Strip(p.View()), "Installed • Unmanaged\n\n\n  ↑↓") {
 		t.Fatal(p.View())
+	}
+}
+
+func TestKeyHints(t *testing.T) {
+	old := colors
+	defer func() { colors = old }()
+	for _, tc := range []struct {
+		width     int
+		checklist bool
+		want      string
+	}{
+		{80, false, "↑↓ Move   enter Select   esc Cancel"},
+		{20, false, "↑↓  enter  esc"},
+		{80, true, "↑↓ Move   space Toggle   enter Save   esc Cancel"},
+		{36, true, "↑↓  space Toggle  enter Save  esc"},
+		{19, true, "↑↓ space enter esc"},
+	} {
+		colors = false
+		if got := keyHints(tc.width, tc.checklist); got != tc.want {
+			t.Errorf("plain: %q", got)
+		}
+		colors = true
+		want := tc.want
+		for _, action := range []string{"Move", "Select", "Toggle", "Save", "Cancel"} {
+			want = strings.ReplaceAll(want, action, "\x1b[2m"+action+"\x1b[0m")
+		}
+		if got := keyHints(tc.width, tc.checklist); got != want {
+			t.Errorf("styled: %q", got)
+		}
 	}
 }

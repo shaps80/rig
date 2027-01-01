@@ -191,11 +191,7 @@ func (m menu) View() string {
 	if m.evaluate != nil && len(m.rows) > 0 {
 		footer = checklistFooter(states[m.rows[m.index].id].detail, w, h)
 	} else {
-		hint := "↑↓ Move   Enter Select   Esc Cancel"
-		if ansi.StringWidth(hint) > w {
-			hint = "↑↓  Enter  Esc"
-		}
-		footer = []string{"", paint("2", hint)}
+		footer = []string{"", keyHints(w, false)}
 	}
 	// Reserve the footer before slicing the viewport so focus never scrolls
 	// behind the description or shortcuts.
@@ -216,14 +212,34 @@ func (m menu) View() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
+func keyHints(width int, checklist bool) string {
+	key := func(name, action string) string {
+		return name + " " + paint("2", action)
+	}
+	move, cancel := key("↑↓", "Move"), key("esc", "Cancel")
+	if !checklist {
+		full := strings.Join([]string{move, key("enter", "Select"), cancel}, "   ")
+		if ansi.StringWidth(full) <= width {
+			return full
+		}
+		return "↑↓  enter  esc"
+	}
+	toggle, save := key("space", "Toggle"), key("enter", "Save")
+	full := strings.Join([]string{move, toggle, save, cancel}, "   ")
+	if ansi.StringWidth(full) <= width {
+		return full
+	}
+	compact := strings.Join([]string{"↑↓", toggle, save, "esc"}, "  ")
+	if ansi.StringWidth(compact) <= width {
+		return compact
+	}
+	if width >= 18 {
+		return "↑↓ space enter esc"
+	}
+	return "space enter esc"
+}
+
 func checklistFooter(detail string, w, h int) []string {
-	hint := "↑↓ Move   Space Toggle   Enter Save   Esc Cancel"
-	if ansi.StringWidth(hint) > w {
-		hint = "↑↓  Space Toggle  Enter Save  Esc"
-	}
-	if ansi.StringWidth(hint) > w {
-		hint = "Space  Enter  Esc"
-	}
 	ret := []string{"", paint("2", strings.Repeat("─", min(64, w)))}
 	rows := min(3, (56+w-1)/w)
 	if h < 10 {
@@ -246,7 +262,7 @@ func checklistFooter(detail string, w, h int) []string {
 	} else if h >= 6 {
 		ret = append(ret, "")
 	}
-	return append(ret, paint("2", hint))
+	return append(ret, keyHints(w, true))
 }
 func targets(command, target string) ([]Machine, error) {
 	if target == "local" {
