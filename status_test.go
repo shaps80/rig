@@ -5,7 +5,27 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestMachineHeader(t *testing.T) {
+	old := colors
+	colors = false
+	defer func() { colors = old }()
+	r := Report{OS: "darwin", Arch: "arm64", Live: true}
+	var out strings.Builder
+	machineHeader(&out, Machine{}, r)
+	if got := out.String(); got != "\n  This Machine • macOS • Apple Silicon\n  Last checked just now\n" {
+		t.Fatalf("live header: %q", got)
+	}
+	out.Reset()
+	r.Live = false
+	r.Release.Checked = time.Now().Add(-3 * time.Hour)
+	machineHeader(&out, Machine{Label: "Studio"}, r)
+	if got := out.String(); got != "\n  Studio • macOS • Apple Silicon\n  Last checked 3 hours ago\n" {
+		t.Fatalf("cached header: %q", got)
+	}
+}
 
 func TestEnvironmentStatus(t *testing.T) {
 	r := Report{OS: "darwin", Manifest: Manifest{Tools: map[string]Tool{

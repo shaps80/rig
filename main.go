@@ -72,7 +72,7 @@ func age(t time.Time) string {
 	return fmt.Sprintf("Last checked %d %s ago", count, unit)
 }
 func line(mark, text string) { fmt.Println("  " + icon(mark) + " " + text) }
-func header(w io.Writer, host Machine, r Report) {
+func machineHeader(w io.Writer, host Machine, r Report) {
 	platform := map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux"}[r.OS]
 	arch := map[string]string{"amd64": "x86_64", "arm64": "ARM64"}[r.Arch]
 	if r.OS == "darwin" && r.Arch == "arm64" {
@@ -85,20 +85,16 @@ func header(w io.Writer, host Machine, r Report) {
 		arch = r.Arch
 	}
 	fmt.Fprintf(w, "\n  %s • %s • %s\n", paint("1", host.name()), platform, arch)
-}
-func comparison(r Report) string {
-	return icon("↑") + " Rig  " + r.Version + " → " + r.Release.Version
-}
-func showChecked(w io.Writer, r Report) {
 	if r.Live {
 		fmt.Fprintln(w, "  "+paint("2", "Last checked just now"))
 	} else {
 		fmt.Fprintln(w, "  "+paint("32", age(r.Release.Checked)))
 	}
-	fmt.Fprintln(w)
+}
+func comparison(r Report) string {
+	return icon("↑") + " Rig  " + r.Version + " → " + r.Release.Version
 }
 func showRig(r Report) {
-	showChecked(os.Stdout, r)
 	switch {
 	case !stable(r.Version):
 		line("○", "Rig • development build")
@@ -134,7 +130,7 @@ func toolState(r Report, id string, required map[string][]string) (string, strin
 	return "?", "Optional"
 }
 func showTools(r Report) {
-	fmt.Printf("\n    %-16s %-15s %s\n", "TOOL", "STATUS", "DESCRIPTION")
+	fmt.Printf("    %-16s %-15s %s\n", "TOOL", "STATUS", "DESCRIPTION")
 	required := r.Manifest.reasons(r.active())
 	for _, id := range r.Manifest.ids() {
 		t := r.Manifest.Tools[id]
@@ -150,6 +146,19 @@ func toolCount(n int, label string) string {
 	return fmt.Sprintf("%d %s %s", n, noun, label)
 }
 
+func showReport(r Report, environment func(Report) bool) {
+	showRig(r)
+	fmt.Println("\n  " + paint("1", "Environment"))
+	if environment(r) || r.Release.newer(r.Version) {
+		fmt.Println("\n  Run '" + paint("32", "rig update") + "' to review changes.")
+	}
+}
+
+func showDiagnostics(r Report) bool {
+	line("✓", "Manifest and dependency graph valid")
+	return requirements(r) > 0
+}
+
 func showEnvironment(r Report) bool {
 	required := r.Manifest.reasons(r.active())
 	counts := make(map[string]int)
@@ -161,7 +170,6 @@ func showEnvironment(r Report) bool {
 			added = append(added, r.Manifest.Tools[id].Name)
 		}
 	}
-	fmt.Println("\n  " + paint("1", "Environment"))
 	if n := counts["Managed"]; n > 0 {
 		line("✓", toolCount(n, "managed"))
 	}
@@ -215,6 +223,7 @@ func review(host Machine, r Report, silent bool) error {
 		}
 		r.Selected = selection
 	} else if !silent {
+		fmt.Println()
 		showTools(r)
 		return nil
 	}
@@ -240,15 +249,20 @@ func process(o options, host Machine) error {
 	}
 	silent := o.silent
 	if !silent {
-		header(os.Stdout, host, r)
+		machineHeader(os.Stdout, host, r)
+		// The tool picker supplies its own leading space.
+		if o.command != "tools manage" {
+			fmt.Println()
+		}
 	}
 	newer := r.Release.newer(r.Version)
 	switch o.command {
 	case "status":
-		showRig(r)
-		if showEnvironment(r) || newer {
-			fmt.Println("\n  Run '" + paint("32", "rig update") + "' to review changes.")
-		}
+		showReport(r, showEnvironment)
+		return nil
+	case "doctor":
+		showReport(r, showDiagnostics)
+		return nil
 	case "tools":
 		showTools(r)
 	case "tools manage":
@@ -273,10 +287,6 @@ func process(o options, host Machine) error {
 		if err := review(host, r, silent); err != nil {
 			return err
 		}
-	case "doctor":
-		line("✓", "Manifest and dependency graph • "+r.Manifest.Name)
-		line("✓", "Rig "+r.Version)
-		requirements(r)
 	case "sync":
 		if requirements(r) > 0 {
 			line("!", "Sync blocked • run '"+paint("32", "rig update")+"' to review dependencies")
@@ -284,9 +294,7 @@ func process(o options, host Machine) error {
 			line("○", "Sync preview • no configurations changed")
 		}
 	case "update", "update self":
-		if newer && r.Live && interactive {
-			showChecked(os.Stdout, r)
-		} else {
+		if !newer || !r.Live || !interactive {
 			showRig(r)
 		}
 		if !r.Live {
@@ -316,7 +324,7 @@ func process(o options, host Machine) error {
 			return review(host, r, false)
 		}
 	}
-	if o.command != "status" && !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
+	if !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
 		showUpdate(r.Release)
 	}
 	return nil
@@ -330,9 +338,8 @@ var errReported = errors.New("machine error already displayed")
 func machineError(w io.Writer, host Machine, err error) {
 	if missing, ok := err.(missingRig); ok {
 		r := Report{OS: missing.os, Arch: missing.arch, Live: true}
-		header(w, host, r)
-		showChecked(w, r)
-		fmt.Fprintln(w, "  "+icon("✗")+" "+missing.Error())
+		machineHeader(w, host, r)
+		fmt.Fprintln(w, "\n  "+icon("✗")+" "+missing.Error())
 		fmt.Fprintln(w, "\n  Run '"+paint("32", "rig install")+"' for that machine.")
 		return
 	}

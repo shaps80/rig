@@ -231,7 +231,7 @@ func inspect(q Request) (Report, error) {
 			}
 		}
 	}
-	r.Release, r.Live = currentRelease(q.Command == "status" || strings.HasPrefix(q.Command, "update"))
+	r.Release, r.Live = currentRelease(q.Command == "status" || q.Command == "doctor" || strings.HasPrefix(q.Command, "update"))
 	return r, nil
 }
 func encode(v any) string { b, _ := json.Marshal(v); return base64.RawURLEncoding.EncodeToString(b) }
