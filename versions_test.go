@@ -188,7 +188,7 @@ func TestCustomCommandsAreLookupOnly(t *testing.T) {
 
 func TestNarrowComparison(t *testing.T) {
 	v := ToolVersion{Installed: "1.1.0-preview.4", Latest: "1.1.0-preview.5"}
-	if got := versionChange("Rex", v, 32, 3, 0); got != "Rex  1.1.0-preview.4\n     → 1.1.0-preview.5" {
+	if got := versionChange("Rex", v, 32, 3); got != "Rex  1.1.0-preview.4\n     → 1.1.0-preview.5" {
 		t.Fatal(got)
 	}
 }
@@ -200,7 +200,7 @@ func TestUpdateColumns(t *testing.T) {
 		"a": {Installed: "2.3.0", Latest: "2.4.0"}, "b": {Installed: "2.107.0", Latest: "2.108.0"}, "c": {Installed: "1.0", Latest: "1.0"},
 	}}
 	got := renderOutput(t, func() { showToolUpdates(r) })
-	if !strings.Contains(got, "↑ Git         2.3.0   → 2.4.0\n  ↑ GitHub CLI  2.107.0 → 2.108.0") {
+	if !strings.Contains(got, "↑ Git         2.3.0 → 2.4.0\n  ↑ GitHub CLI  2.107.0 → 2.108.0") {
 		t.Fatal(got)
 	}
 	r.Manifest.Tools["b"] = Tool{Name: "界" + strings.Repeat("x", 25)}

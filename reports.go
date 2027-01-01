@@ -53,13 +53,13 @@ func wrapped(text string, width, indent int) string {
 	return strings.ReplaceAll(ansi.Wrap(text, max(1, width), ""), "\n", "\n"+strings.Repeat(" ", indent))
 }
 
-func versionChange(name string, v ToolVersion, width, nameWidth, versionWidth int) string {
+func versionChange(name string, v ToolVersion, width, nameWidth int) string {
 	name = ansi.Truncate(name, nameWidth, "…")
 	prefix := name + strings.Repeat(" ", nameWidth-ansi.StringWidth(name)+2)
 	from := prefix + shortVersion(v.Installed)
 	to := "→ " + shortVersion(v.Latest)
 	if ansi.StringWidth(from+" "+to) <= width {
-		return prefix + fmt.Sprintf("%-*s %s", versionWidth, shortVersion(v.Installed), to)
+		return from + " " + to
 	}
 	return from + "\n" + strings.Repeat(" ", nameWidth+2) + to
 }
@@ -75,7 +75,7 @@ func showToolUpdates(r Report) {
 	cached := 0
 	var oldest time.Time
 	var updates []string
-	nameWidth, versionWidth, latestWidth := 0, 0, 0
+	nameWidth := 0
 	for _, id := range r.Manifest.ids() {
 		if !r.Found[id] || !r.Manifest.supported(id, r.OS) {
 			continue
@@ -95,21 +95,15 @@ func showToolUpdates(r Report) {
 		if v.newer() {
 			updates = append(updates, id)
 			nameWidth = max(nameWidth, ansi.StringWidth(name))
-			versionWidth = max(versionWidth, len(shortVersion(v.Installed)))
-			latestWidth = max(latestWidth, len(shortVersion(v.Latest)))
 		}
 	}
 	if len(updates) > 0 {
 		fmt.Println("\n  " + paint("1", "Available updates"))
 		width := max(1, contentWidth()-2)
 		nameWidth = min(nameWidth, 20, max(1, width/3))
-		// On compact screens keep short comparisons together even when previews wrap.
-		if nameWidth+2+versionWidth+3+latestWidth > width {
-			versionWidth = 0
-		}
 		for _, id := range updates {
 			v := r.Versions[id]
-			text := versionChange(r.Manifest.Tools[id].Name, v, width, nameWidth, versionWidth)
+			text := versionChange(r.Manifest.Tools[id].Name, v, width, nameWidth)
 			if v.Cached && (r.Live || v.Checked.Sub(r.Release.Checked).Abs() > time.Minute) {
 				text += paint("2", " • cached")
 			}
