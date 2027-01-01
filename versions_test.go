@@ -209,3 +209,21 @@ func TestUpdateColumns(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestVersionColours(t *testing.T) {
+	old := colors
+	defer func() { colors = old }()
+	colors = true
+	v := ToolVersion{Installed: "1.2.3", Latest: "1.2.3"}
+	if got := versionChange("Git", v, 40, 3); got != "Git  \x1b[2m1.2.3\x1b[0m → \x1b[2m1.2.3\x1b[0m" {
+		t.Fatal(got)
+	}
+	v.Latest = "1.2.4"
+	if got := versionChange("Git", v, 18, 3); got != "Git  \x1b[2m1.2.3\x1b[0m → 1.2.4" {
+		t.Fatal(got)
+	}
+	colors = false
+	if got := versionChange("Git", v, 18, 3); got != "Git  1.2.3 → 1.2.4" {
+		t.Fatal(got)
+	}
+}

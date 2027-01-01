@@ -33,7 +33,7 @@ func renderTools(r Report, width int) {
 		if compact {
 			title := t.Name
 			if v != "" && v != "—" {
-				title += " " + v
+				title += " " + paint("2", v)
 			}
 			if ansi.StringWidth(title)+len(status)+5 <= width {
 				title += " • " + status
@@ -45,7 +45,8 @@ func renderTools(r Report, width int) {
 			continue
 		}
 		name := t.Name + strings.Repeat(" ", nameWidth-ansi.StringWidth(t.Name))
-		line(mark, fmt.Sprintf("%s%-13s%-*s%s", name, status, versionWidth, v, wrapped(t.Description, width-prefix-2, 4+prefix)))
+		versionCell := paint("2", fmt.Sprintf("%-*s", versionWidth, v))
+		line(mark, fmt.Sprintf("%s%-13s%s%s", name, status, versionCell, wrapped(t.Description, width-prefix-2, 4+prefix)))
 	}
 }
 
@@ -53,11 +54,18 @@ func wrapped(text string, width, indent int) string {
 	return strings.ReplaceAll(ansi.Wrap(text, max(1, width), ""), "\n", "\n"+strings.Repeat(" ", indent))
 }
 
+func versionPair(current, target string, newer bool) (string, string) {
+	if !newer {
+		target = paint("2", target)
+	}
+	return paint("2", current), "→ " + target
+}
+
 func versionChange(name string, v ToolVersion, width, nameWidth int) string {
 	name = ansi.Truncate(name, nameWidth, "…")
 	prefix := name + strings.Repeat(" ", nameWidth-ansi.StringWidth(name)+2)
-	from := prefix + shortVersion(v.Installed)
-	to := "→ " + shortVersion(v.Latest)
+	from, to := versionPair(shortVersion(v.Installed), shortVersion(v.Latest), v.newer())
+	from = prefix + from
 	if ansi.StringWidth(from+" "+to) <= width {
 		return from + " " + to
 	}

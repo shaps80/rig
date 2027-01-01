@@ -92,20 +92,22 @@ func machineHeader(w io.Writer, host Machine, r Report) {
 	}
 }
 func comparison(r Report) string {
-	return icon("↑") + " Rig  " + r.Version + " → " + r.Release.Version
+	from, to := versionPair(r.Version, r.Release.Version, r.Release.newer(r.Version))
+	return icon("↑") + " Rig  " + from + " " + to
 }
 func showRig(r Report) {
+	current := paint("2", r.Version)
 	switch {
 	case !stable(r.Version):
 		line("○", "Rig • development build")
 	case r.Release.newer(r.Version):
 		fmt.Println("  " + comparison(r))
 	case !stable(r.Release.Version):
-		line("!", "Rig  "+r.Version+" • latest version unknown")
+		line("!", "Rig  "+current+" • latest version unknown")
 	case !r.Live:
-		line("○", "Rig "+r.Version+" "+paint("2", "<stable>"))
+		line("○", "Rig "+current+" "+paint("2", "<stable>"))
 	default:
-		line("✓", "Rig "+r.Version+" "+paint("2", "<stable>"))
+		line("✓", "Rig "+current+" "+paint("2", "<stable>"))
 	}
 }
 func toolState(r Report, id string, required map[string][]string) (string, string) {
