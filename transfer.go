@@ -89,7 +89,7 @@ func runTransfer(cmd *exec.Cmd, manager string, report progressFunc) ([]byte, er
 	}
 	out := &transferOutput{manager: manager, report: report}
 	// Homebrew and APT suppress transfer counters when writing to a pipe.
-	// Leave stdin disconnected so a provider cannot prompt during a dry run.
+	// Leave stdin disconnected so a provider cannot prompt during installation.
 	reader, terminal, err := pty.Open()
 	if err == nil {
 		defer reader.Close()

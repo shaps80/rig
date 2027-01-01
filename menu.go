@@ -37,7 +37,7 @@ type itemState struct {
 	detail, description string
 }
 type menu struct {
-	title                string
+	title, action        string
 	rows                 []row
 	summaries            []summary
 	index, width, height int
@@ -194,9 +194,9 @@ func (m menu) View() string {
 		lines = append(lines, m.itemLine(i, w, states[item.id]))
 	}
 	if m.evaluate != nil && len(m.rows) > 0 {
-		footer = checklistFooter(states[m.rows[m.index].id], w, h)
+		footer = checklistFooter(states[m.rows[m.index].id], w, h, m.action)
 	} else {
-		footer = []string{"", keyHints(w, false)}
+		footer = []string{"", keyHints(w, "")}
 	}
 	// Reserve the footer before slicing the viewport so focus never scrolls
 	// behind the description or shortcuts.
@@ -217,25 +217,28 @@ func (m menu) View() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func keyHints(width int, checklist bool) string {
+func keyHints(width int, action string) string {
 	key := func(name, action string) string {
 		return name + " " + paint("2", action)
 	}
 	move, cancel := key("↑↓", "Move"), key("esc", "Cancel")
-	if !checklist {
+	if action == "" {
 		full := strings.Join([]string{move, key("enter", "Select"), cancel}, "   ")
 		if ansi.StringWidth(full) <= width {
 			return full
 		}
 		return "↑↓  enter  esc"
 	}
-	toggle, save := key("space", "Toggle"), key("enter", "Save")
+	toggle, save := key("space", "Toggle"), key("enter", action)
 	full := strings.Join([]string{move, toggle, save, cancel}, "   ")
 	if ansi.StringWidth(full) <= width {
 		return full
 	}
 	compact := strings.Join([]string{"↑↓", toggle, save, "esc"}, "  ")
 	if ansi.StringWidth(compact) <= width {
+		return compact
+	}
+	if compact = "↑↓ space  " + save + "  esc"; ansi.StringWidth(compact) <= width {
 		return compact
 	}
 	if width >= 18 {
@@ -248,7 +251,7 @@ func divider(width int) string {
 	return paint("2", strings.Repeat("─", min(32, width)))
 }
 
-func checklistFooter(state itemState, w, h int) []string {
+func checklistFooter(state itemState, w, h int, action string) []string {
 	var ret []string
 	if h >= 12 {
 		ret = []string{"", divider(w)}
@@ -284,7 +287,7 @@ func checklistFooter(state itemState, w, h int) []string {
 	} else if h >= 6 {
 		ret = append(ret, "")
 	}
-	return append(ret, keyHints(w, true))
+	return append(ret, keyHints(w, action))
 }
 func targets(command, target string) ([]Machine, error) {
 	if target == "local" {

@@ -12,7 +12,6 @@ import (
 
 type options struct {
 	command, target string
-	dryRun          bool
 }
 
 func parseArgs(args []string) (options, error) {
@@ -37,10 +36,6 @@ func parseArgs(args []string) (options, error) {
 		return o, fmt.Errorf("unknown command %q • see rig help", o.command)
 	}
 	for _, a := range args[1:] {
-		if a == "--dryrun" && o.command == "install" {
-			o.dryRun = true
-			continue
-		}
 		if o.target != "" || strings.HasPrefix(a, "-") {
 			return o, fmt.Errorf("unexpected argument %q", a)
 		}
@@ -207,14 +202,14 @@ func requirements(r Report) int {
 	}
 	return count
 }
-func review(host Machine, r Report, dryRun bool) error {
+func review(host Machine, r Report, mode pickerMode) error {
 	if interactive {
-		selection, ok, err := pickTools(r, installChoices)
+		selection, ok, err := pickTools(r, mode)
 		if !ok {
 			return err
 		}
 		r.Selected = selection
-	} else if !dryRun {
+	} else {
 		fmt.Println()
 		showTools(r)
 		return nil
@@ -227,10 +222,10 @@ func review(host Machine, r Report, dryRun bool) error {
 	if _, err := host.query(Request{Command: "install", Save: r.Selected}); err != nil {
 		return err
 	}
-	line("✓", "Saved")
-	if dryRun {
-		return runDownloads(host, r)
+	if mode == installChoices {
+		return runInstalls(host, r)
 	}
+	line("✓", "Saved")
 	line("○", "Installed tools unchanged")
 	return nil
 }
@@ -244,11 +239,14 @@ func process(o options, host Machine) error {
 		label = "Checking Rig"
 	}
 	err := withProgress(label, func(progressFunc) error {
-		if err := host.connect(o.command == "install" && !o.dryRun); err != nil {
+		if o.command == "install" && !interactive {
+			return fmt.Errorf("installation requires an interactive terminal")
+		}
+		if err := host.connect(o.command == "install"); err != nil {
 			return err
 		}
 		var err error
-		r, err = host.query(Request{Command: o.command, DryRun: o.dryRun})
+		r, err = host.query(Request{Command: o.command})
 		return err
 	})
 	if err != nil {
@@ -284,16 +282,13 @@ func process(o options, host Machine) error {
 		}
 		line("✓", "Saved")
 	case "install":
-		if o.dryRun && r.Managers == nil {
-			line("!", "Dry run unavailable")
+		if r.Managers == nil {
+			line("!", "Tool installation unavailable")
 			fmt.Println("\n  Run '" + paint("32", "rig update self") + "' on this machine.")
 			return errReported
 		}
 		line("✓", "Rig "+r.Version)
-		if o.dryRun {
-			fmt.Println("\n  " + paint("1", "Dry run"))
-		}
-		if err := review(host, r, o.dryRun); err != nil {
+		if err := review(host, r, installChoices); err != nil {
 			return err
 		}
 	case "sync":
@@ -325,7 +320,7 @@ func process(o options, host Machine) error {
 			line("!", "Unable to verify current release • no update applied")
 		}
 		if o.command == "update" {
-			if err := review(host, r, false); err != nil {
+			if err := review(host, r, reviewChoices); err != nil {
 				return err
 			}
 			if showToolUpdates(r) {
@@ -333,7 +328,7 @@ func process(o options, host Machine) error {
 			}
 		}
 	}
-	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && !o.dryRun && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
+	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
 		showUpdate(r.Release)
 	}
 	return nil
@@ -390,7 +385,7 @@ func run(args []string) error {
 		if e := decode(args[1], &q); e != nil {
 			return e
 		}
-		if q.Stream && q.Download != nil {
+		if q.Stream && q.Install != nil {
 			last := -1
 			q.progress = func(v float64) {
 				if pct := int(v * 100); pct != last {

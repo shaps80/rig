@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 )
 
-const downloadTimeout = 10 * time.Minute
+const installTimeout = 10 * time.Minute
 
 // Manifest values select a package, never an executable or shell fragment.
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+@-]*$`)
@@ -45,40 +45,39 @@ func resolvePackage(platform, spec string, available Selection) (packageRef, str
 	return packageRef{manager, name}, ""
 }
 
-func (p packageRef) downloadCommand(ctx context.Context, dir string) (*exec.Cmd, error) {
-	if !filepath.IsAbs(dir) || !packageName.MatchString(p.Name) {
-		return nil, fmt.Errorf("invalid package download")
+func (p packageRef) installCommand(ctx context.Context) (*exec.Cmd, error) {
+	if !packageName.MatchString(p.Name) {
+		return nil, fmt.Errorf("invalid package name")
 	}
+	name := managers[p.Manager]
 	var args, env []string
 	switch p.Manager {
 	case "brew":
-		args = []string{"fetch", "--formula", p.Name}
-		env = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_INSTALL_CLEANUP=1", "HOMEBREW_CACHE=" + dir, "HOMEBREW_LOGS=" + dir}
+		args = []string{"install", "--formula", p.Name}
+		env = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_INSTALL_CLEANUP=1", "HOMEBREW_NO_INSTALL_UPGRADE=1"}
 	case "apt":
-		args = []string{"download", p.Name}
+		args = []string{"install", "--no-upgrade", "--no-remove", "-y", p.Name}
+		if os.Geteuid() != 0 {
+			args = append([]string{"-n", name}, args...)
+			name = "sudo"
+		}
+		env = []string{"DEBIAN_FRONTEND=noninteractive"}
 	case "winget":
-		args = []string{"download", "--id", p.Name, "--exact", "--source", "winget", "--download-directory", dir, "--skip-dependencies", "--disable-interactivity"}
+		args = []string{"install", "--id", p.Name, "--exact", "--source", "winget", "--no-upgrade", "--silent", "--disable-interactivity"}
 	default:
 		return nil, fmt.Errorf("unknown package manager")
 	}
-	cmd := exec.CommandContext(ctx, managers[p.Manager], args...)
-	cmd.Dir = dir
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = home()
 	cmd.Env = append(os.Environ(), env...)
 	cmd.WaitDelay = 2 * time.Second
 	return cmd, nil
 }
 
-func (p packageRef) download(progress progressFunc) error {
-	dir := filepath.Join(stateDir(), "dryrun", p.Manager)
-	if p.Manager == "winget" {
-		dir = filepath.Join(dir, p.Name)
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
+func (p packageRef) install(progress progressFunc) error {
+	ctx, cancel := context.WithTimeout(context.Background(), installTimeout)
 	defer cancel()
-	cmd, err := p.downloadCommand(ctx, dir)
+	cmd, err := p.installCommand(ctx)
 	if err != nil {
 		return err
 	}
@@ -87,6 +86,9 @@ func (p packageRef) download(progress progressFunc) error {
 		return ctx.Err()
 	}
 	if err != nil {
+		if p.Manager == "apt" && (strings.Contains(string(output), "sudo:") || strings.Contains(err.Error(), "sudo")) {
+			return fmt.Errorf("APT requires administrator access")
+		}
 		detail := strings.TrimSpace(ansi.Strip(string(output)))
 		if i := strings.LastIndexAny(detail, "\r\n"); i >= 0 {
 			detail = detail[i+1:]
@@ -97,4 +99,50 @@ func (p packageRef) download(progress progressFunc) error {
 		return fmt.Errorf("%s • %s", managerNames[p.Manager], ansi.Truncate(detail, 160, "…"))
 	}
 	return nil
+}
+
+// Recheck the saved selection and the target's manifest before each install.
+// A client can request a planned package, never a free-form command.
+func (r Report) installStep(request packageStep, progress progressFunc) (Report, error) {
+	t, exists := r.Manifest.Tools[request.ID]
+	if !exists || t.Command == "" || !r.Manifest.supported(request.ID, runtime.GOOS) {
+		return Report{}, fmt.Errorf("tool unavailable")
+	}
+	if r.Found[request.ID] {
+		return Report{Reused: true}, nil
+	}
+	for _, step := range installationPlan(r) {
+		if step != request || step.Blocked != "" {
+			continue
+		}
+		for dep := range r.Manifest.required(Selection{step.ID: true}) {
+			if !r.Found[dep] {
+				return Report{}, fmt.Errorf("missing %s", r.Manifest.Tools[dep].Name)
+			}
+		}
+		if err := step.Package.install(progress); err != nil {
+			return Report{}, err
+		}
+		if !detect(r.Manifest, checkouts())[step.ID] {
+			return Report{}, fmt.Errorf("could not find %s after installation", t.Command)
+		}
+		installed := "Installed"
+		if binaries[step.ID] == t.Command {
+			v := localVersion(step.ID, "")
+			if v == "" {
+				return Report{}, fmt.Errorf("could not verify %s version", t.Command)
+			}
+			installed = v
+		}
+		managed, err := r.Manifest.managed()
+		if err != nil {
+			return Report{}, err
+		}
+		managed[step.ID] = true
+		if err := r.Manifest.saveChoices(managed, "managed"); err != nil {
+			return Report{}, fmt.Errorf("installed, but could not save management settings: %w", err)
+		}
+		return Report{Installed: installed}, nil
+	}
+	return Report{}, fmt.Errorf("package or selection changed")
 }

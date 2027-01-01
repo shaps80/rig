@@ -45,7 +45,7 @@ func TestHelp(t *testing.T) {
 		if err != nil || !strings.Contains(listing, fmt.Sprintf("  %-16s%s\n", name, c.description)) || !strings.Contains(strings.ReplaceAll(sub, " [subcommand]", ""), "USAGE: rig "+c.name+" [machine]") {
 			t.Fatal(c.name, sub, err)
 		}
-		if strings.Contains(sub, "--dryrun") != (c.name == "install") || strings.Contains(sub, "'all'") == (c.name == "install") {
+		if strings.Contains(sub, "--dryrun") || strings.Contains(sub, "'all'") == (c.name == "install") {
 			t.Fatal(sub)
 		}
 	}

@@ -24,17 +24,11 @@ Run `rig` for an overview and a live update check, or start by choosing your too
 rig install
 ```
 
-Choose a machine, then use ↑/↓ to move, Space to toggle, Enter to save or Esc to cancel. Rig groups installed and unsupported tools above the list. Shared dependencies appear once. Highlight a dimmed checkbox to see which selections require it.
+Choose a machine, then use ↑/↓ to move and Space to toggle tools. Press Enter to save your choices and install missing packages, or Esc to cancel. Highlight a dimmed checkbox to see which tools require it.
 
-### Dry run
+Rig uses the target machine’s package manager. Install Homebrew on macOS, WinGet on Windows or APT on Debian and Ubuntu. APT needs administrator access through root or non-interactive sudo. Rig skips tools without a configured package or available package manager.
 
-```sh
-rig install --dryrun
-```
-
-Save your choices and download missing packages in dependency order. Rig uses Homebrew, APT or WinGet on the selected machine and skips tools that are already installed. It reports missing package managers and tools without a configured package. Downloads leave installed software, configuration files and management preferences unchanged.
-
-Downloads stay in `~/.local/state/rig/dryrun/` on the target. You can delete this directory after the run to reclaim space. Selections are stored separately. Without a terminal, the dry run uses saved choices or the initial defaults.
+Rig installs dependencies first and verifies each new tool before marking it as managed. Existing tools keep their current management settings. If an install fails, dependent tools are skipped and unrelated installs continue. Run `rig install` again to retry missing tools.
 
 ### Manage existing tools
 
@@ -44,12 +38,11 @@ rig tools manage
 
 Check a tool to select its entire dependency tree. A dimmed checkmark means the tool is required. Deselect every parent that needs it before toggling it independently. Unlocked tools stay checked until you deselect them.
 
-Installation choices and management preferences are saved separately on each machine. Saving preferences leaves installed software unchanged. Use `rig tools` to see which tools are installed and which Rig manages.
+Installation choices and management preferences are saved separately on each machine. Changing management preferences leaves installed software unchanged. Use `rig tools` to see which tools are installed and which Rig manages.
 
 | Command | Description |
 | --- | --- |
-| `rig install` | Review and save tool choices for one machine. Install Rig there if needed. |
-| `rig install --dryrun` | Save choices and download missing packages without installing them. |
+| `rig install` | Install selected tools on one machine. Install Rig there if needed. |
 | `rig tools` | Show installed versions, management status and tool descriptions. |
 | `rig tools manage` | Choose which tools Rig manages. |
 | `rig status` | Check for Rig and tool updates, new tools and missing dependencies. |
@@ -80,7 +73,7 @@ rig tools local
 rig update self all
 ```
 
-Replace `My Laptop` with a connected Rex host. Rig uses temporary Rex sessions for the requested commands. The target downloads its own build over HTTPS and saves its own selections. Only `install` bootstraps a missing Rig. A remote dry run requires Rig on the target. It accepts one target at a time. Other environment commands accept `all` and continue past unreachable machines. Both `rig update` and `rig update self` apply available Rig updates on the selected machines without further confirmation.
+Replace `My Laptop` with a connected Rex host. Rig uses temporary Rex sessions for the requested commands. The target downloads its own build over HTTPS and saves its own selections. Only `install` bootstraps a missing Rig. It accepts one target at a time. Other environment commands accept `all` and continue past unreachable machines. Both `rig update` and `rig update self` apply available Rig updates on the selected machines without further confirmation.
 
 ## Manifest and state
 

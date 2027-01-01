@@ -92,6 +92,7 @@ type pickerMode int
 const (
 	installChoices pickerMode = iota
 	manageChoices
+	reviewChoices
 )
 
 func newPicker(r Report, mode pickerMode) menu {
@@ -127,6 +128,11 @@ func newPicker(r Report, mode pickerMode) menu {
 		summaries: []summary{{"Installed", installed}, {"Managed", managed}, {"Unsupported", unsupported}},
 		choices:   choices,
 	}
+	if mode == installChoices {
+		ui.action = "Install"
+	} else {
+		ui.action = "Save"
+	}
 	if manage {
 		// Older preferences could exclude installed dependencies. Complete
 		// the draft without changing saved ownership until the user confirms.
@@ -137,7 +143,17 @@ func newPicker(r Report, mode pickerMode) menu {
 		reasons := r.Manifest.reasons(s)
 		states := map[string]itemState{}
 		for id := range visible {
-			state := itemState{detail: r.Manifest.Tools[id].Description}
+			tool := r.Manifest.Tools[id]
+			state := itemState{detail: tool.Description}
+			if mode == installChoices && r.Managers != nil {
+				ref, problem := resolvePackage(r.OS, tool.Providers[r.OS], r.Managers)
+				state.description = tool.Description
+				if problem != "" {
+					state.detail = problem
+				} else {
+					state.detail = managerNames[ref.Manager] + " • " + ref.Name
+				}
+			}
 			if manage {
 				state.description = state.detail
 			}

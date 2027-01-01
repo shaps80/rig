@@ -195,8 +195,7 @@ type Request struct {
 	Save      Selection
 	Ownership Selection
 	Upgrade   string
-	DryRun    bool
-	Download  *packageStep
+	Install   *packageStep
 	Stream    bool `json:",omitempty"`
 	progress  progressFunc
 }
@@ -210,15 +209,16 @@ type Report struct {
 	Live              bool
 	Problem           string
 	Managers          Selection              `json:",omitempty"`
-	Downloaded        bool                   `json:",omitempty"`
+	Installed         string                 `json:",omitempty"`
+	Reused            bool                   `json:",omitempty"`
 	Versions          map[string]ToolVersion `json:",omitempty"`
 	Diagnostics       *Diagnostics           `json:",omitempty"`
 }
 
 func inspect(q Request) (Report, error) {
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: version}
-	if (q.DryRun || q.Download != nil) && (q.Command != "install" || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
-		return r, fmt.Errorf("invalid download request")
+	if q.Install != nil && (q.Command != "install" || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
+		return r, fmt.Errorf("invalid install request")
 	}
 	if q.Upgrade != "" {
 		return r, upgrade(q.Upgrade, nil)
@@ -249,19 +249,11 @@ func inspect(q Request) (Report, error) {
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)
-		if q.DryRun || q.Download != nil {
+		if q.Command == "install" {
 			r.Managers = availableManagers()
-			if q.Download != nil {
-				for _, step := range installationPlan(r) {
-					if step == *q.Download && step.Blocked == "" {
-						err := step.Package.download(q.progress)
-						return Report{Downloaded: err == nil}, err
-					}
-				}
-				return r, fmt.Errorf("package or selection changed")
+			if q.Install != nil {
+				return r.installStep(*q.Install, q.progress)
 			}
-			_ = readJSON("release.json", &r.Release)
-			return r, nil
 		}
 		if q.Command == "tools" || q.Command == "status" || q.Command == "doctor" || q.Command == "update" {
 			done := make(chan struct{})
@@ -292,8 +284,8 @@ func (m Machine) query(q Request) (Report, error) {
 	var raw string
 	var err error
 	seconds := 190
-	if q.Download != nil {
-		seconds = int(downloadTimeout/time.Second) + 15
+	if q.Install != nil {
+		seconds = int(installTimeout/time.Second) + 15
 	}
 	if m.Windows {
 		raw, err = m.runFor(seconds, q.progress, ps(`& "$HOME\.local\bin\rig.exe" __worker `+token)...)

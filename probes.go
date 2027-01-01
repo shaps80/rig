@@ -44,6 +44,56 @@ func appleStub(path string) bool {
 	return err != nil
 }
 
+// WinGet portable commands may be linked after the shell or Rex server
+// inherited PATH. Check those links without changing the user's environment.
+func executable(id, name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err == nil || name != binaries[id] {
+		return path, err
+	}
+	if runtime.GOOS == "linux" && id == "fd" {
+		return exec.LookPath("fdfind")
+	}
+	if runtime.GOOS == "windows" {
+		local, programs := os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles")
+		dirs := []string{filepath.Join(local, "Microsoft", "WinGet", "Links"), filepath.Join(programs, "WinGet", "Links")}
+		// Without symlink support WinGet adds the extracted directory to
+		// future shells' PATH instead of creating a link.
+		if id == "fd" || id == "rg" {
+			pkg := map[string]string{"fd": "sharkdp.fd", "rg": "BurntSushi.ripgrep.MSVC"}[id]
+			for _, root := range []string{filepath.Join(local, "Microsoft"), programs} {
+				if !filepath.IsAbs(root) {
+					continue
+				}
+				base := filepath.Join(root, "WinGet", "Packages", pkg+"_Microsoft.Winget.Source_8wekyb3d8bbwe")
+				dirs = append(dirs, base)
+				entries, _ := os.ReadDir(base)
+				for _, entry := range entries {
+					if entry.IsDir() {
+						dirs = append(dirs, filepath.Join(base, entry.Name()))
+					}
+				}
+			}
+		}
+		switch id {
+		case "gh":
+			dirs = append(dirs, filepath.Join(programs, "GitHub CLI"))
+		case "neovim":
+			dirs = append(dirs, filepath.Join(programs, "Neovim", "bin"))
+		case "git":
+			dirs = append(dirs, filepath.Join(programs, "Git", "cmd"))
+		}
+		for _, dir := range dirs {
+			if filepath.IsAbs(dir) {
+				if file, e := exec.LookPath(filepath.Join(dir, name+".exe")); e == nil {
+					return file, nil
+				}
+			}
+		}
+	}
+	return "", err
+}
+
 func detect(m Manifest, paths map[string]string) map[string]bool {
 	found := map[string]bool{}
 	for id, t := range m.Tools {
@@ -51,10 +101,7 @@ func detect(m Manifest, paths map[string]string) map[string]bool {
 			continue
 		}
 		if t.Command != "" {
-			path, err := exec.LookPath(t.Command)
-			if err != nil && runtime.GOOS == "linux" && id == "fd" && t.Command == "fd" {
-				path, err = exec.LookPath("fdfind")
-			}
+			path, err := executable(id, t.Command)
 			found[id] = err == nil && !appleStub(path)
 		} else if dir := paths[id]; dir != "" {
 			if id == "omz" {
@@ -118,11 +165,9 @@ func localVersion(id, dir string) string {
 		}
 		return ""
 	}
-	name := binaries[id]
-	if name == "fd" && runtime.GOOS == "linux" {
-		if _, err := exec.LookPath(name); err != nil {
-			name = "fdfind"
-		}
+	name, err := executable(id, binaries[id])
+	if err != nil {
+		return ""
 	}
 	arg := "--version"
 	if id == "rex" {

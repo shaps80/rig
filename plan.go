@@ -78,10 +78,10 @@ func executePlan(m Manifest, steps []packageStep, run func(packageStep) error, c
 	}
 }
 
-func runDownloads(host Machine, r Report) error {
+func runInstalls(host Machine, r Report) error {
 	steps := installationPlan(r)
 	if len(steps) == 0 {
-		line("✓", "No downloads needed")
+		line("✓", "No tools to install")
 		return nil
 	}
 	width := contentWidth()
@@ -90,9 +90,10 @@ func runDownloads(host Machine, r Report) error {
 		nameWidth = max(nameWidth, ansi.StringWidth(r.Manifest.Tools[s.ID].Name))
 	}
 	nameWidth = min(nameWidth, 20, max(1, width/2))
-	header := newProgressHeader("Downloading", len(steps))
+	header := newProgressHeader("Installing", len(steps))
 	fmt.Println("\n  " + header.text(0) + "\n")
 	done, failed, skipped := 0, 0, 0
+	var reply Report
 	run := func(s packageStep) error {
 		label := r.Manifest.Tools[s.ID].Name
 		header.update(done + failed + skipped + 1)
@@ -100,9 +101,10 @@ func runDownloads(host Machine, r Report) error {
 			fmt.Println()
 		}
 		err := withProgress(label, func(progress progressFunc) error {
-			reply, err := host.query(Request{Command: "install", DryRun: true, Download: &s, progress: progress})
-			if err == nil && !reply.Downloaded {
-				return fmt.Errorf("download not confirmed")
+			var err error
+			reply, err = host.query(Request{Command: "install", Install: &s, progress: progress})
+			if err == nil && reply.Installed == "" && !reply.Reused {
+				return fmt.Errorf("installation not confirmed")
 			}
 			return err
 		})
@@ -115,7 +117,7 @@ func runDownloads(host Machine, r Report) error {
 		step := result.step
 		name := ansi.Truncate(r.Manifest.Tools[step.ID].Name, nameWidth, "…")
 		name += strings.Repeat(" ", nameWidth-ansi.StringWidth(name)+2)
-		mark, detail := "✓", managerNames[step.Package.Manager]
+		mark, detail := "✓", reply.Installed
 		switch {
 		case step.Blocked != "":
 			skipped++
@@ -123,6 +125,9 @@ func runDownloads(host Machine, r Report) error {
 		case result.err != nil:
 			failed++
 			mark, detail = "✗", result.err.Error()
+		case reply.Reused:
+			skipped++
+			detail = "Already installed"
 		default:
 			done++
 		}
@@ -134,7 +139,7 @@ func runDownloads(host Machine, r Report) error {
 		}
 	}
 	executePlan(r.Manifest, steps, run, complete)
-	summary := toolCount(done, "downloaded")
+	summary := toolCount(done, "installed")
 	mark := "✓"
 	if skipped > 0 {
 		summary += fmt.Sprintf(" • %d skipped", skipped)

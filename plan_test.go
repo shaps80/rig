@@ -44,23 +44,22 @@ func TestPlanOrderAndFailures(t *testing.T) {
 }
 
 func TestProviderCommands(t *testing.T) {
-	dir := t.TempDir()
-	for _, tc := range []struct{ platform, spec, verb string }{
-		{"darwin", "brew:git", "fetch"}, {"linux", "apt:fd-find", "download"}, {"windows", "winget:Git.Git", "download"},
+	for _, tc := range []struct{ os, spec, args string }{
+		{"darwin", "brew:gh", "install --formula gh"},
+		{"linux", "apt:fd-find", "install --no-upgrade --no-remove -y fd-find"},
+		{"windows", "winget:sharkdp.fd", "install --id sharkdp.fd --exact --source winget --no-upgrade --silent --disable-interactivity"},
+		{"windows", "winget:BurntSushi.ripgrep.MSVC", "install --id BurntSushi.ripgrep.MSVC --exact --source winget --no-upgrade --silent --disable-interactivity"},
 	} {
-		p, reason := resolvePackage(tc.platform, tc.spec, Selection{"brew": true, "apt": true, "winget": true})
+		ref, reason := resolvePackage(tc.os, tc.spec, Selection{"brew": true, "apt": true, "winget": true})
 		if reason != "" {
 			t.Fatal(reason)
 		}
-		cmd, err := p.downloadCommand(context.Background(), dir)
-		if err != nil || cmd.Dir != dir || cmd.Args[1] != tc.verb {
+		cmd, err := ref.installCommand(context.Background())
+		if err != nil || !strings.HasSuffix(strings.Join(cmd.Args, " "), " "+tc.args) {
 			t.Fatal(cmd, err)
 		}
-		if p.Manager == "brew" && !strings.Contains(strings.Join(cmd.Env, "\n"), "HOMEBREW_CACHE="+dir) {
-			t.Fatal("cache not isolated")
-		}
-		if p.Manager == "winget" && !strings.Contains(strings.Join(cmd.Args, " "), "--download-directory "+dir) {
-			t.Fatal(cmd.Args)
+		if ref.Manager == "brew" && !strings.Contains(strings.Join(cmd.Env, "\n"), "HOMEBREW_NO_INSTALL_UPGRADE=1") {
+			t.Fatal("upgrades enabled")
 		}
 	}
 	for _, spec := range []string{"", "apt:--help", "apt:../../bad", "apt:one;two", "unknown:foo", "brew:git", "winget:Git.Git"} {
@@ -70,9 +69,9 @@ func TestProviderCommands(t *testing.T) {
 	}
 }
 
-func TestDryRun(t *testing.T) {
+func TestInstallWorker(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("uses a POSIX test executable")
+		t.Skip("POSIX package manager fixture")
 	}
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -82,60 +81,80 @@ func TestDryRun(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "rig"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "rig", "rig.toml"), []byte(`schema=1
-name="trial"
-[tools.hello]
-name="Hello"
-command="hello"
-description="Greeting"
-providers={darwin="brew:hello",linux="brew:hello"}
-`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "brew"), []byte(`#!/bin/sh
-test "$*" = "fetch --formula hello" || exit 1
-test . -ef "$HOMEBREW_CACHE" || exit 1
-echo ok > downloaded
-`), 0700); err != nil {
-		t.Fatal(err)
-	}
-	old := interactive
-	interactive = false
-	defer func() { interactive = old }()
-	out := renderOutput(t, func() {
-		if err := run([]string{"install", "local", "--dryrun"}); err != nil {
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0700); err != nil {
 			t.Fatal(err)
 		}
-	})
-	if strings.Contains(out, "\x1b") || !strings.Contains(out, "✓ 1 tool downloaded") || !strings.Contains(out, "Dry run") {
-		t.Fatal(out)
 	}
-	var saved Selection
-	if readJSON("trial-selections.json", &saved) != nil || !saved["hello"] {
-		t.Fatal(saved)
+	write("rig/rig.toml", `schema=1
+name="trial"
+[tools.gh]
+name="GitHub CLI"
+command="gh"
+description="GitHub from the terminal"
+providers={darwin="brew:gh",linux="brew:gh"}
+[tools.git]
+name="Git"
+command="git"
+description="Version control"
+providers={darwin="brew:git",linux="brew:git"}
+`)
+	write("git", "#!/bin/sh\necho git version 2.52.0\n")
+	write("brew", "#!/bin/sh\nexit 0\n")
+	action := Request{Command: "install", Install: &packageStep{ID: "gh", Package: packageRef{"brew", "gh"}}}
+	call := func(q Request) (Report, error) {
+		var decoded Request
+		if err := decode(encode(q), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		return inspect(decoded)
 	}
-	if _, err := os.Stat(filepath.Join(stateDir(), "dryrun", "brew", "downloaded")); err != nil {
+	if _, err := call(Request{Command: "install", Save: Selection{"gh": false}}); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := call(action); err == nil || !strings.Contains(err.Error(), "selection changed") {
+		t.Fatal("deselected package", err)
+	}
+	if _, err := call(Request{Command: "install", Save: Selection{"gh": true, "git": true}}); err != nil {
+		t.Fatal(err)
+	}
+	other := Request{Command: "install", Install: &packageStep{ID: "gh", Package: packageRef{"brew", "other"}}}
+	if _, err := call(other); err == nil || !strings.Contains(err.Error(), "package or selection changed") {
+		t.Fatal("substituted package", err)
+	}
+	if _, err := call(action); err == nil || !strings.Contains(err.Error(), "could not find gh") {
+		t.Fatal("unverified success", err)
 	}
 	if _, err := os.Stat(filepath.Join(stateDir(), "trial-managed.json")); !os.IsNotExist(err) {
-		t.Fatal("management changed")
+		t.Fatal("failed install changed ownership")
 	}
-	if _, err := inspect(Request{Command: "install", DryRun: true, Download: &packageStep{ID: "hello", Package: packageRef{"brew", "other"}}}); err == nil {
-		t.Fatal("accepted substituted package")
-	}
-	if err := saveJSON("trial-selections.json", Selection{"hello": false}); err != nil {
+	write("brew", `#!/bin/sh
+test "$*" = "install --formula gh" || exit 1
+printf '#!/bin/sh\necho gh version 2.108.0\n' > "$PATH/gh"
+/bin/chmod +x "$PATH/gh"
+`)
+	r, err := call(Request{Command: "install"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	repeat := renderOutput(t, func() {
-		if err := run([]string{"install", "local", "--dryrun"}); err != nil {
-			t.Fatal(err)
+	if len(installationPlan(r)) != 1 {
+		t.Fatal(installationPlan(r))
+	}
+	out := renderOutput(t, func() {
+		if err := runInstalls(Machine{}, r); err != nil {
+			t.Error(err)
 		}
 	})
-	if !strings.Contains(repeat, "No downloads needed") {
-		t.Fatal(repeat)
+	if !strings.Contains(out, "✓ 1 tool installed") || !strings.Contains(out, "2.108.0") {
+		t.Fatal(out)
 	}
-	if _, err := inspect(Request{Command: "install", DryRun: true, Download: &packageStep{ID: "hello", Package: packageRef{"brew", "hello"}}}); err == nil {
-		t.Fatal("accepted deselected package")
+	after, err := call(Request{Command: "install"})
+	if err != nil || !after.Managed["gh"] || after.Managed["git"] || len(installationPlan(after)) != 0 {
+		t.Fatal(after, err)
+	}
+	if repeat, err := call(action); err != nil || !repeat.Reused {
+		t.Fatal(repeat, err)
 	}
 }
 

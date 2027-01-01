@@ -6,7 +6,7 @@ import (
 )
 
 var commands = []struct{ name, description string }{
-	{"install", "Save tool selections for one machine."},
+	{"install", "Install missing tools on one machine."},
 	{"tools", "List tools, installed versions and management status."},
 	{"tools manage", "Choose which tools Rig manages."},
 	{"status", "Check for Rig and tool updates and missing dependencies."},
@@ -51,11 +51,7 @@ func helpText(command string) (string, error) {
 		if children.Len() > 0 {
 			b.WriteString(" [subcommand]")
 		}
-		b.WriteString(" [machine]")
-		if command == "install" {
-			b.WriteString(" [--dryrun]")
-		}
-		b.WriteString("\n")
+		b.WriteString(" [machine]\n")
 		if children.Len() > 0 {
 			b.WriteString("\nSUBCOMMANDS:\n" + children.String())
 		}
@@ -67,9 +63,6 @@ func helpText(command string) (string, error) {
 		b.WriteString("                  Use 'all' for every machine.\n")
 	}
 	b.WriteString("                  Omit to choose interactively.\n\nOPTIONS:\n")
-	if command == "install" {
-		b.WriteString("  --dryrun        Save choices and download missing packages without installing.\n")
-	}
 	if command == "" {
 		b.WriteString("  -v, --version   Show the installed version.\n")
 	}
