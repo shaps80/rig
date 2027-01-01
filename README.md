@@ -18,7 +18,7 @@ irm https://raw.githubusercontent.com/shaps80/rig/main/install/install.ps1 | iex
 
 ## Get started
 
-Run `rig --help` for an overview or start by choosing your tools.
+Run `rig` for an overview and a live update check, or start by choosing your tools.
 
 ```sh
 rig install

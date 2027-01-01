@@ -51,9 +51,9 @@ func fetch(url string, w io.Writer, limit int64, timeout time.Duration) error {
 func stable(v string) bool {
 	return semver.IsValid(v) && semver.Canonical(v) == v && semver.Prerelease(v) == ""
 }
-func latest() (Release, error) {
+func latest(timeout time.Duration) (Release, error) {
 	var b bytes.Buffer
-	if err := fetch(releases+"/latest/download/checksums.txt", &b, 65536, 8*time.Second); err != nil {
+	if err := fetch(releases+"/latest/download/checksums.txt", &b, 65536, timeout); err != nil {
 		return Release{}, err
 	}
 	lines := strings.Split(b.String(), "\n")
@@ -69,12 +69,19 @@ func latest() (Release, error) {
 	}
 	return Release{}, fmt.Errorf("release missing %s", asset())
 }
+func refreshRelease(timeout time.Duration) (Release, error) {
+	r, err := latest(timeout)
+	if err == nil {
+		_ = saveJSON("release.json", r)
+	}
+	return r, err
+}
+
 func currentRelease(live bool) (Release, bool) {
 	var r Release
 	_ = readJSON("release.json", &r)
 	if live {
-		if fresh, err := latest(); err == nil {
-			_ = saveJSON("release.json", fresh)
+		if fresh, err := refreshRelease(8 * time.Second); err == nil {
 			return fresh, true
 		}
 	} else if os.Getenv("RIG_NO_UPDATE_CHECK") == "" && time.Since(r.Checked) > 24*time.Hour {
@@ -98,7 +105,7 @@ func (r Release) newer(v string) bool {
 // Re-read the release on the target. Never install a different version from
 // the one approved, even if another release appeared during the prompt.
 func upgrade(want string) error {
-	r, err := latest()
+	r, err := latest(8 * time.Second)
 	if err != nil {
 		return err
 	}

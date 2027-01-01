@@ -233,16 +233,29 @@ func process(o options, host Machine) error {
 		}
 	}
 	if o.command != "status" && !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
-		line("↑", "Rig "+r.Release.Version+" available · run 'rig update self'")
+		showUpdate(r.Release)
 	}
 	return nil
 }
+func showUpdate(r Release) {
+	line("↑", "Rig "+r.Version+" available · run 'rig update self'")
+}
+
 func run(args []string) error {
-	if len(args) == 0 || isHelp(args[0]) {
-		if len(args) > 0 {
-			args = args[1:]
+	if len(args) == 0 {
+		if err := printHelp(nil); err != nil {
+			return err
 		}
-		return printHelp(args)
+		if interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" && stable(version) {
+			if r, err := refreshRelease(3 * time.Second); err == nil && r.newer(version) {
+				fmt.Println()
+				showUpdate(r)
+			}
+		}
+		return nil
+	}
+	if isHelp(args[0]) {
+		return printHelp(args[1:])
 	}
 	if len(args) > 1 && strings.HasPrefix(args[len(args)-1], "-") && isHelp(args[len(args)-1]) {
 		return printHelp(args[:len(args)-1])
