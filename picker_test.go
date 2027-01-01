@@ -67,7 +67,7 @@ func TestExistingDependencyOwnership(t *testing.T) {
 	if len(p.rows) != 2 || p.rows[0].id != "fd" || p.rows[1].id != "rg" {
 		t.Fatal(p.rows)
 	}
-	if v := ansi.Strip(p.View()); !strings.Contains(v, "Detected") || !strings.Contains(v, "Unsupported") || strings.Count(v, "LazyVim") != 1 || strings.Contains(v, "Shared dependencies") {
+	if v := ansi.Strip(p.View()); !strings.Contains(v, "Installed") || !strings.Contains(v, "Unsupported") || strings.Count(v, "LazyVim") != 1 || strings.Contains(v, "Shared dependencies") {
 		t.Fatal(v)
 	}
 	r.Managed["tig"] = true
@@ -149,5 +149,54 @@ func TestManagedState(t *testing.T) {
 	o, err := parseArgs([]string{"tools", "manage", "all"})
 	if err != nil || o.command != "tools manage" || o.target != "all" {
 		t.Fatal(o, err)
+	}
+}
+
+func TestManageTree(t *testing.T) {
+	r := windowsReport(t)
+	for id := range r.Manifest.Tools {
+		r.Found[id] = true
+	}
+	p := newPicker(r, manageChoices)
+	toggle := func(id string) {
+		t.Helper()
+		for i, item := range p.rows {
+			if item.id == id {
+				p.index = i
+				p.Update(tea.KeyMsg{Type: tea.KeySpace})
+				return
+			}
+		}
+		t.Fatal("missing row", id)
+	}
+	if mark, state := toolState(r, "git", nil); mark != "✓" || state != "Installed" {
+		t.Fatal(mark, state)
+	}
+	if got := p.evaluate(p.choices)["lazyvim"].detail; got != "Installed • Unmanaged" {
+		t.Fatal(got)
+	}
+	toggle("lazyvim")
+	for _, id := range []string{"lazyvim", "lazy", "neovim", "git"} {
+		if !p.choices[id] || r.Managed[id] {
+			t.Fatalf("unexpected ownership for %s", id)
+		}
+		if got := p.evaluate(p.choices)[id].detail; got != "Installed • Managed" {
+			t.Fatal(got)
+		}
+	}
+	if p.choices["tig"] {
+		t.Fatal("selected unrelated parent")
+	}
+	toggle("tig")
+	toggle("lazyvim")
+	if !p.choices["git"] || !p.choices["tig"] {
+		t.Fatal("lost shared dependency")
+	}
+	toggle("git")
+	if p.choices["git"] || !p.choices["tig"] {
+		t.Fatal("cannot opt out of managing installed Git")
+	}
+	if !strings.Contains(ansi.Strip(p.View()), "Installed • Unmanaged\n\n\n  ↑↓") {
+		t.Fatal(p.View())
 	}
 }

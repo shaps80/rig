@@ -44,6 +44,7 @@ type menu struct {
 	accepted             bool
 	choices              Selection
 	evaluate             func(Selection) map[string]itemState
+	onSelect             func(Selection, string)
 }
 
 func (m menu) Init() tea.Cmd { return nil }
@@ -71,6 +72,9 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				id := m.rows[m.index].id
 				if !m.evaluate(m.choices)[id].locked {
 					m.choices[id] = !m.choices[id]
+					if m.choices[id] && m.onSelect != nil {
+						m.onSelect(m.choices, id)
+					}
 				}
 			}
 		}
@@ -238,6 +242,8 @@ func checklistFooter(detail string, w, h int) []string {
 		ret = append(ret, paint("2", line))
 	}
 	if h >= 10 {
+		ret = append(ret, "", "")
+	} else if h >= 6 {
 		ret = append(ret, "")
 	}
 	return append(ret, paint("2", hint))

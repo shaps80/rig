@@ -120,7 +120,7 @@ func toolState(r Report, id string, required map[string][]string) (string, strin
 		if r.Managed[id] {
 			return "✓", "Managed"
 		}
-		return "○", "Detected"
+		return "✓", "Installed"
 	}
 	if len(required[id]) > 0 || r.Managed[id] {
 		return "!", "Missing"
@@ -165,8 +165,8 @@ func showEnvironment(r Report) bool {
 	if n := counts["Managed"]; n > 0 {
 		line("✓", toolCount(n, "managed"))
 	}
-	if n := counts["Detected"]; n > 0 {
-		line("○", toolCount(n, "detected"))
+	if n := counts["Installed"]; n > 0 {
+		line("✓", toolCount(n, "installed"))
 	}
 	if n := counts["Disabled"] + counts["Optional"]; n > 0 {
 		line("○", toolCount(n, "disabled"))

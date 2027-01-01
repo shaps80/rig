@@ -44,9 +44,9 @@ func TestEnvironmentStatus(t *testing.T) {
 			}
 		}
 	}
-	check(false, "3 tools detected", "1 tool unsupported")
+	check(false, "3 tools installed", "1 tool unsupported")
 	r.Managed = Selection{"tig": true}
-	check(false, "1 tool managed", "2 tools detected")
+	check(false, "1 tool managed", "2 tools installed")
 	r.Managed = Selection{}
 	r.Selected["gh"] = true
 	r.Found["gh"] = false
@@ -56,7 +56,7 @@ func TestEnvironmentStatus(t *testing.T) {
 	check(false, "2 tools disabled")
 	r.Found["tig"] = true
 	r.Found["git"] = false
-	check(true, "1 tool detected", "Missing Git • required by Tig")
+	check(true, "1 tool installed", "Missing Git • required by Tig")
 	delete(r.Selected, "gh")
 	r.Found["tig"] = false
 	check(true, "1 tool disabled", "New • GitHub CLI")

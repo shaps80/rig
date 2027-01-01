@@ -97,7 +97,7 @@ const (
 func newPicker(r Report, mode pickerMode) menu {
 	manage := mode == manageChoices
 	visible := Selection{}
-	var detected, unsupported, managed []string
+	var installed, unsupported, managed []string
 	title := "Select tools"
 	choices := maps.Clone(r.Selected)
 	if manage {
@@ -116,7 +116,7 @@ func newPicker(r Report, mode pickerMode) menu {
 			if r.Managed[id] {
 				managed = append(managed, name)
 			} else {
-				detected = append(detected, name)
+				installed = append(installed, name)
 			}
 		default:
 			visible[id] = true
@@ -124,8 +124,15 @@ func newPicker(r Report, mode pickerMode) menu {
 	}
 	ui := menu{
 		rows:      toolRows(r.Manifest, visible, title),
-		summaries: []summary{{"Detected", detected}, {"Managed", managed}, {"Unsupported", unsupported}},
+		summaries: []summary{{"Installed", installed}, {"Managed", managed}, {"Unsupported", unsupported}},
 		choices:   choices,
+	}
+	if manage {
+		ui.onSelect = func(s Selection, id string) {
+			for child := range r.Manifest.required(Selection{id: true}) {
+				s[child] = true
+			}
+		}
 	}
 	ui.evaluate = func(s Selection) map[string]itemState {
 		reasons := r.Manifest.reasons(s)
@@ -137,14 +144,16 @@ func newPicker(r Report, mode pickerMode) menu {
 			case len(parents) > 0 && !(manage && r.Found[id]):
 				state.locked = true
 				state.detail = "Required by " + listNames(parents) + "."
-			case manage && r.Found[id] && len(parents) > 0:
-				state.detail = "Used by " + listNames(parents) + ". Management is optional."
-			case manage && r.Found[id] && s[id]:
-				state.detail = "Disable to stop managing this tool and keep it installed."
-			case manage && r.Found[id]:
-				state.detail = "Installed externally. Enable to manage through Rig."
-			case manage && !r.Found[id]:
-				state.detail = r.Manifest.Tools[id].Description + " • Not detected"
+			case manage:
+				availability := "Not installed"
+				if r.Found[id] {
+					availability = "Installed"
+				}
+				ownership := "Unmanaged"
+				if s[id] {
+					ownership = "Managed"
+				}
+				state.detail = availability + " • " + ownership
 			}
 			states[id] = state
 		}

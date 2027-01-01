@@ -32,9 +32,9 @@ Choose a machine, then use ↑/↓ to move, Space to toggle, Enter to save or Es
 rig tools manage
 ```
 
-Check an installed tool to let Rig manage it. Uncheck it to stop managing it. Rig can reuse an installed dependency such as Git even when you leave it unchecked. A missing dependency stays locked while a selected tool needs it.
+Check a tool to select it and its dependencies for management. You can uncheck an installed dependency such as Git to keep it unmanaged. Unchecking a parent leaves its dependencies selected so you can manage them independently. Missing dependencies stay locked while a selected tool needs them.
 
-Installation choices and management preferences are saved separately on each machine. Saving preferences leaves installed software unchanged. Use `rig tools` to see which tools are managed or detected.
+Installation choices and management preferences are saved separately on each machine. Saving preferences leaves installed software unchanged. Use `rig tools` to see which tools are installed and which Rig manages.
 
 | Command | Description |
 | --- | --- |
