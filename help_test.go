@@ -16,9 +16,20 @@ func TestHelp(t *testing.T) {
 	if err != nil || !strings.HasPrefix(text, "Rig "+version+"\n\nUSAGE:") {
 		t.Fatal(text, err)
 	}
+	if strings.Contains(text, "tools manage") || strings.Count(text, "update self") != 1 || !strings.HasSuffix(text, "Run 'rig update self' to update Rig.\n") {
+		t.Fatal(text)
+	}
 	for _, c := range commands {
 		sub, err := helpText(c.name)
-		if err != nil || !strings.Contains(text, c.name) || !strings.Contains(sub, "USAGE: rig "+c.name+" [machine]") {
+		if err != nil {
+			t.Fatal(err)
+		}
+		listing, name := text, c.name
+		if parent, child, ok := strings.Cut(c.name, " "); ok {
+			listing, err = helpText(parent)
+			name = child
+		}
+		if err != nil || !strings.Contains(listing, fmt.Sprintf("  %-16s%s\n", name, c.description)) || !strings.Contains(strings.ReplaceAll(sub, " [subcommand]", ""), "USAGE: rig "+c.name+" [machine]") {
 			t.Fatal(c.name, sub, err)
 		}
 		if strings.Contains(sub, "--silent") != (c.name == "install") || strings.Contains(sub, "'all'") == (c.name == "install") {

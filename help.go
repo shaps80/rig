@@ -26,7 +26,9 @@ func helpText(command string) (string, error) {
 	if command == "" {
 		b.WriteString("USAGE: rig <command> [machine] [options]\n\nCOMMANDS:\n")
 		for _, c := range commands {
-			fmt.Fprintf(&b, "  %-16s%s\n", c.name, c.description)
+			if !strings.Contains(c.name, " ") {
+				fmt.Fprintf(&b, "  %-16s%s\n", c.name, c.description)
+			}
 		}
 	} else {
 		description := ""
@@ -39,11 +41,24 @@ func helpText(command string) (string, error) {
 		if description == "" {
 			return "", fmt.Errorf("unknown command %q • see rig help", command)
 		}
-		fmt.Fprintf(&b, "OVERVIEW: %s\n\nUSAGE: rig %s [machine]", description, command)
+		var children strings.Builder
+		for _, c := range commands {
+			if name, ok := strings.CutPrefix(c.name, command+" "); ok {
+				fmt.Fprintf(&children, "  %-16s%s\n", name, c.description)
+			}
+		}
+		fmt.Fprintf(&b, "OVERVIEW: %s\n\nUSAGE: rig %s", description, command)
+		if children.Len() > 0 {
+			b.WriteString(" [subcommand]")
+		}
+		b.WriteString(" [machine]")
 		if command == "install" {
 			b.WriteString(" [--silent]")
 		}
 		b.WriteString("\n")
+		if children.Len() > 0 {
+			b.WriteString("\nSUBCOMMANDS:\n" + children.String())
+		}
 	}
 	b.WriteString("\nARGUMENTS:\n  <machine>       A Rex host name or 'local' for this machine.\n")
 	if command == "" {
@@ -61,6 +76,7 @@ func helpText(command string) (string, error) {
 	b.WriteString("  -h, --help      Show help.\n")
 	if command == "" {
 		b.WriteString("\nRun 'rig <command> --help' for command details.\n")
+		b.WriteString("Run 'rig update self' to update Rig.\n")
 	}
 	return b.String(), nil
 }
