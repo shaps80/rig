@@ -94,9 +94,9 @@ func showRig(r Report) {
 	case !stable(r.Release.Version):
 		line("!", "Rig  "+r.Version+" · latest version unknown")
 	case !r.Live:
-		line("○", "Rig  "+r.Version+" · cached latest "+r.Release.Version)
+		line("○", "Rig "+r.Version+" "+paint("2", "<stable>"))
 	default:
-		line("✓", "Rig  "+r.Version+" · latest stable "+r.Release.Version)
+		line("✓", "Rig "+r.Version+" "+paint("2", "<stable>"))
 	}
 }
 func toolState(r Report, id string, required map[string]string) (string, string) {

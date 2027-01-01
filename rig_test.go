@@ -31,7 +31,7 @@ func TestGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Selection{"tig": true, "lazyvim": true}
-	if got := m.required(s); got["git"] == "" || got["neovim"] == "" || got["gh"] != "" {
+	if got := m.required(s); got["git"] == "" || got["neovim"] == "" || got["gh"] != "" || got["rg"] != "" || got["fd"] != "" {
 		t.Fatal(got)
 	}
 	s["lazyvim"] = false
@@ -126,18 +126,18 @@ func TestRelease(t *testing.T) {
 func TestMenuLocksAndStandaloneChoices(t *testing.T) {
 	m, _ := parse(example)
 	r := Report{Manifest: m, OS: "darwin", Selected: Selection{"lazyvim": true}}
-	ui := menu{report: &r, rows: []row{{id: "fd"}, {id: "lazyvim"}}}
+	ui := menu{report: &r, rows: []row{{id: "neovim"}, {id: "lazyvim"}}}
 	space := tea.KeyMsg{Type: tea.KeySpace}
 	ui.Update(space)
-	if r.Selected["fd"] {
+	if r.Selected["neovim"] {
 		t.Fatal("toggled a required tool")
 	}
 	ui.index = 1
 	ui.Update(space)
 	ui.index = 0
 	ui.Update(space)
-	if !r.Selected["fd"] || r.Selected["lazyvim"] {
-		t.Fatal("expected standalone fd")
+	if !r.Selected["neovim"] || r.Selected["lazyvim"] {
+		t.Fatal("expected standalone Neovim")
 	}
 }
 

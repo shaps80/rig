@@ -18,7 +18,7 @@ providers = { darwin = "brew:gh", windows = "winget:GitHub.cli" }
 name = "LazyVim"
 description = "Neovim distribution and editor configuration"
 config = "nvim"
-dependencies = ["neovim", "lazy", "rg", "fd"]
+dependencies = ["neovim", "lazy"]
 
 [tools.neovim]
 name = "Neovim"
