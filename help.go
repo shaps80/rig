@@ -7,12 +7,12 @@ import (
 
 var commands = []struct{ name, description string }{
 	{"install", "Save tool selections for one machine."},
-	{"tools", "List tools and their status."},
+	{"tools", "List tools, installed versions and management status."},
 	{"tools manage", "Choose which tools Rig manages."},
-	{"status", "Check for Rig updates and missing dependencies."},
+	{"status", "Check for Rig and tool updates and missing dependencies."},
 	{"update", "Update Rig and review tool selections."},
 	{"update self", "Update only Rig."},
-	{"doctor", "Validate the manifest and check dependencies."},
+	{"doctor", "Check dependencies, Git identity and GitHub sign-in."},
 	{"sync", "Check whether dependencies are ready for sync."},
 }
 

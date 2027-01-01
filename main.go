@@ -129,15 +129,6 @@ func toolState(r Report, id string, required map[string][]string) (string, strin
 	}
 	return "?", "Optional"
 }
-func showTools(r Report) {
-	fmt.Printf("    %-16s %-15s %s\n", "TOOL", "STATUS", "DESCRIPTION")
-	required := r.Manifest.reasons(r.active())
-	for _, id := range r.Manifest.ids() {
-		t := r.Manifest.Tools[id]
-		mark, status := toolState(r, id, required)
-		line(mark, fmt.Sprintf("%-16s %-15s %s", t.Name, status, t.Description))
-	}
-}
 func toolCount(n int, label string) string {
 	noun := "tools"
 	if n == 1 {
@@ -156,7 +147,9 @@ func showReport(r Report, environment func(Report) bool) {
 
 func showDiagnostics(r Report) bool {
 	line("✓", "Manifest and dependency graph valid")
-	return requirements(r) > 0
+	missing := requirements(r)
+	showAccounts(r)
+	return missing > 0
 }
 
 func showEnvironment(r Report) bool {
@@ -186,6 +179,7 @@ func showEnvironment(r Report) bool {
 	for _, name := range added {
 		line("○", "New • "+name)
 	}
+	showToolUpdates(r)
 	return missing+len(added) > 0
 }
 
@@ -324,7 +318,7 @@ func process(o options, host Machine) error {
 			return review(host, r, false)
 		}
 	}
-	if !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
+	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && !silent && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {
 		showUpdate(r.Release)
 	}
 	return nil

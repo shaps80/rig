@@ -6,9 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -179,6 +177,8 @@ type Report struct {
 	Release           Release
 	Live              bool
 	Problem           string
+	Versions          map[string]ToolVersion `json:",omitempty"`
+	Diagnostics       *Diagnostics           `json:",omitempty"`
 }
 
 func inspect(q Request) (Report, error) {
@@ -210,28 +210,17 @@ func inspect(q Request) (Report, error) {
 		if err != nil {
 			return r, err
 		}
-		r.Found = map[string]bool{}
-		for id, t := range m.Tools {
-			if t.Command != "" {
-				_, err := exec.LookPath(t.Command)
-				r.Found[id] = err == nil
-			}
-		}
-		data := os.Getenv("XDG_DATA_HOME")
-		if !filepath.IsAbs(data) {
-			data = filepath.Join(home(), ".local", "share")
-		}
-		base := filepath.Join(data, "nvim")
-		if r.OS == "windows" {
-			base = filepath.Join(os.Getenv("LOCALAPPDATA"), "nvim-data")
-		}
-		for id, path := range map[string]string{"lazyvim": filepath.Join(base, "lazy", "LazyVim"), "lazy": filepath.Join(base, "lazy", "lazy.nvim"), "omz": filepath.Join(home(), ".oh-my-zsh", "oh-my-zsh.sh")} {
-			if _, err := os.Stat(path); err == nil {
-				r.Found[id] = true
-			}
+		paths := checkouts()
+		r.Found = detect(m, paths)
+		if q.Command == "tools" || q.Command == "status" || q.Command == "doctor" {
+			done := make(chan struct{})
+			go func() { r.Release, r.Live = currentRelease(q.Command != "tools"); close(done) }()
+			r.inspectTools(paths, q.Command)
+			<-done
+			return r, nil
 		}
 	}
-	r.Release, r.Live = currentRelease(q.Command == "status" || q.Command == "doctor" || strings.HasPrefix(q.Command, "update"))
+	r.Release, r.Live = currentRelease(strings.HasPrefix(q.Command, "update"))
 	return r, nil
 }
 func encode(v any) string { b, _ := json.Marshal(v); return base64.RawURLEncoding.EncodeToString(b) }

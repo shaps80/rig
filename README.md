@@ -1,6 +1,6 @@
 # Rig
 
-Discover installed tools, check dependencies and save tool selections for each machine.
+Check installed versions, find updates and manage tool selections across your machines.
 
 ## Install Rig
 
@@ -40,16 +40,24 @@ Installation choices and management preferences are saved separately on each mac
 | --- | --- |
 | `rig install` | Review and save tool choices for one machine. Install Rig there if needed. |
 | `rig install --silent` | Save existing choices or initial defaults without prompting. Defaults to local. |
-| `rig tools` | List tools, descriptions, platform support and detection results. |
+| `rig tools` | Show installed versions, management status and tool descriptions. |
 | `rig tools manage` | Choose which tools Rig manages. |
-| `rig status` | Check Rig's latest version, new tools and missing dependencies. |
-| `rig doctor` | Validate the manifest and check selected dependencies. |
+| `rig status` | Check for Rig and tool updates, new tools and missing dependencies. |
+| `rig doctor` | Validate the manifest, check dependencies and inspect Git identity and GitHub sign-in. |
 | `rig update` | Review a Rig update and tool selections. |
 | `rig update self` | Check and update only the Rig executable, with approval. |
 | `rig sync` | Check whether dependencies are ready for sync. |
 | `rig --version` | Print the installed Rig version. |
 
-Detection uses executable lookup and conventional locations for LazyVim, lazy.nvim and Oh My Zsh. Results reflect the target process's PATH.
+## Version checks
+
+`rig tools` reads installed versions on the selected machine. Rig looks for executables on its PATH and checks the local repositories for LazyVim, lazy.nvim and Oh My Zsh. Untagged checkouts show a short commit ID.
+
+`rig status` checks installed tools against published releases, including tools you manage yourself. Rex follows the installed release channel. Git and Zsh use Homebrew's stable versions on macOS and Linux. Git on Windows uses Git for Windows releases. Your package manager may offer a different version.
+
+Each machine caches successful checks separately. If a source is unreachable, Rig shows the last result for the same installed version or marks the check unavailable. Checking for updates leaves installed tools unchanged.
+
+`rig doctor` shows the global Git author name and email and checks GitHub CLI sign-in for github.com. These details appear in the report and are excluded from the version cache.
 
 ## Connected machines
 
@@ -84,11 +92,11 @@ command = "tig"
 dependencies = ["git"]
 ```
 
-Tool IDs are unique within the manifest. Dependencies reference IDs. Missing IDs and cycles are errors. Use `platforms = ["darwin", "linux", "windows"]` to restrict support.
+Tool IDs are unique within the manifest. Dependencies reference IDs. Missing IDs and cycles are errors. Use `platforms = ["darwin", "linux", "windows"]` to restrict support. Version checks use the built-in tool IDs and their standard commands. Rig checks whether custom commands exist without running them.
 
 Rig stores installation choices and management preferences under `~/.local/state/rig/` for each environment. New tools in an existing environment await review. Rig respects XDG_CONFIG_HOME and XDG_STATE_HOME. Set RIG_BIN_DIR for an isolated bootstrap without PATH edits. Remote commands expect the standard installation location.
 
-Status and update always try a live release check. Offline results show the last successful check or an unknown version. Other environment commands use a background check at most once a day. Set RIG_NO_UPDATE_CHECK=1 to disable incidental checks or NO_COLOR=1 to disable colour.
+Status, doctor and update always check for a new Rig release. Other environment commands check for Rig updates in the background at most once a day. Set RIG_NO_UPDATE_CHECK=1 to disable incidental checks or NO_COLOR=1 to disable colour.
 
 ## Development
 

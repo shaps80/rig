@@ -2,6 +2,36 @@
 
 Write every README, help screen, prompt, diagnostic, installer message and release note as finished product copy. Describe only what users can do in the current release. Keep development phases, testing notes, implementation rationale, discarded alternatives and roadmap commentary out of user-facing text. Include instructions only where the user needs to act. Review the rendered output before publishing.
 
+## CLI conventions
+
+Use the closest existing command as the reference. Extend shared renderers when a pattern changes and check every caller. Keep command-specific logic focused on the data and actions.
+
+### Reports and messages
+
+- Use `machineHeader` for local and remote reports. Keep the machine name bold, separate platform details with ` • ` (U+2022), and show freshness underneath. Dim live checks and show cached age in green.
+- Follow `status` and `doctor` for reports. Pass section content to `showReport` so Rig version, the bold Environment heading and update guidance stay consistent.
+- Indent output two spaces. Leave one blank line before and after human-readable command output and between sections. Separate machines with `divider`, dim and capped at 32 columns.
+- Use `line`, `icon` and `paint` for status rows. Align icons in an unlabelled first column. Use terminal colours and preserve readable plain text with `NO_COLOR`, redirected output and dumb terminals.
+- Reuse `toolState` for labels and symbols. Installed and Managed both get ✓. Disabled, optional and unsupported tools alone never warrant an update prompt.
+- Keep confirmations short (`✓ Saved`). Avoid repeating the result or error. Put actionable guidance on its own line after a blank line, with only the command green inside single quotes.
+- Follow `help.go` for help screens. Preserve the exact `rig --version` format used by installers and self-updates.
+
+### Interactive menus
+
+- Reuse `menu`, `keyHints` and `checklistFooter`. Default to This Machine in the machine picker. Keep the chevron dim and indent checkboxes with their dependency level.
+- Selecting a parent selects its dependencies. Dim locked checkboxes and keep rows navigable so users can inspect why they are required. Prevent toggling until all requiring parents are deselected.
+- Keep the footer visible as the list scrolls. Show the description, then state or lock reason, then a blank line before key hints. Use foreground arrows and lowercase key names with dim action labels.
+
+### Verification
+
+For CLI changes, update relevant output or interaction tests and inspect the rendered result at normal and narrow phone widths. Check plain text, multi-machine spacing, errors and keyboard navigation where applicable. Use temporary state for testing.
+
+## Releases
+
+Publish completed changes as patch releases during 0.1.x unless the user asks to hold a release. Check the latest published version, run the tests and vet, build all targets with `scripts/build`, verify checksums and publish the binaries and checksums together. Verify the published release. Leave real machine installations to the user.
+
+## Development plan
+
 ### Phase 1 — Foundation
 
 - Create shaps80/rig as a private repository initially.
