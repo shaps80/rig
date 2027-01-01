@@ -145,7 +145,7 @@ func showEnvironment(r Report) bool {
 			added = append(added, r.Manifest.Tools[id].Name)
 		}
 	}
-	fmt.Println("\n  ENVIRONMENT")
+	fmt.Println("\n  " + paint("1", "Environment"))
 	line("✓", toolCount(counts["Detected"], "installed"))
 	if n := counts["Disabled"] + counts["Optional"]; n > 0 {
 		line("○", toolCount(n, "disabled"))
@@ -223,7 +223,7 @@ func process(o options, host Machine) error {
 	case "status":
 		showRig(r)
 		if showEnvironment(r) || newer {
-			fmt.Println("\n  Run 'rig update' to review changes.")
+			fmt.Println("\n  Run '" + paint("32", "rig update") + "' to review changes.")
 		}
 	case "tools":
 		showTools(r)
@@ -240,7 +240,7 @@ func process(o options, host Machine) error {
 		requirements(r)
 	case "sync":
 		if requirements(r) > 0 {
-			line("!", "Sync blocked • run 'rig update' to review dependencies")
+			line("!", "Sync blocked • run '"+paint("32", "rig update")+"' to review dependencies")
 		} else {
 			line("○", "Sync preview • no configurations changed")
 		}
@@ -349,8 +349,16 @@ func run(args []string) error {
 	return nil
 }
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	args := os.Args[1:]
+	err := run(args)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "rig:", err)
+	}
+	internal := len(args) > 0 && (args[0] == "__worker" || args[0] == "__refresh")
+	if interactive && !internal && os.Getenv("RIG_RESUMED") == "" {
+		fmt.Println()
+	}
+	if err != nil {
 		os.Exit(1)
 	}
 }
@@ -366,6 +374,8 @@ func resume(host Machine) error {
 		return err
 	}
 	cmd := exec.Command(exe, "update", target)
+	// The parent owns the space before the shell prompt.
+	cmd.Env = append(os.Environ(), "RIG_RESUMED=1")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
 }
