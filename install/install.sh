@@ -22,7 +22,7 @@ fi
 tmp=$(mktemp -d "$dir/.rig.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fetch() { curl -fsSL --retry 2 --connect-timeout 10 --max-time 120 "$1" -o "$2"; }
-fetch "$base/latest/download/checksums.txt" "$tmp/sums"
+fetch "$base/latest/download/checksums.txt?check=$(date +%s)" "$tmp/sums"
 version=$(sed -n '1s/^# \(v[0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' "$tmp/sums")
 [ -n "$version" ] || { echo "Invalid release" >&2; exit 1; }
 fetch "$base/download/$version/$asset" "$tmp/rig"

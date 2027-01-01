@@ -53,7 +53,9 @@ func stable(v string) bool {
 }
 func latest(timeout time.Duration) (Release, error) {
 	var b bytes.Buffer
-	if err := fetch(releases+"/latest/download/checksums.txt", &b, 65536, timeout); err != nil {
+	// A cached GitHub redirect can point at the previous stable release.
+	url := fmt.Sprintf("%s/latest/download/checksums.txt?check=%d", releases, time.Now().UnixNano())
+	if err := fetch(url, &b, 65536, timeout); err != nil {
 		return Release{}, err
 	}
 	lines := strings.Split(b.String(), "\n")

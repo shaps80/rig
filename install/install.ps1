@@ -12,7 +12,7 @@
     [void][IO.Directory]::CreateDirectory($dir)
     $tmp = Join-Path $dir ("rig-" + [guid]::NewGuid() + ".exe")
     try {
-        Invoke-WebRequest -UseBasicParsing -Uri "$base/latest/download/checksums.txt" -OutFile "$tmp.txt"
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/latest/download/checksums.txt?check=$([guid]::NewGuid())" -OutFile "$tmp.txt"
         $sums = Get-Content -LiteralPath "$tmp.txt"
         if ($sums[0] -notmatch '^# (v\d+\.\d+\.\d+)$') { throw 'Invalid release' }
         $version = $Matches[1]

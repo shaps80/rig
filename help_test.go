@@ -38,6 +38,9 @@ func TestBareRigChecksLive(t *testing.T) {
 	version, interactive = "v0.1.0", true
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("check") == "" {
+			t.Error("missing fresh release query")
+		}
 		requests.Add(1)
 		fmt.Fprintf(w, "# v0.1.1\n%s  %s\n", strings.Repeat("a", 64), asset())
 	}))
