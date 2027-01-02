@@ -57,6 +57,19 @@ Publish completed changes as patch releases during 0.1.x unless the user asks to
 - rig sync
 - Dependency validation, approvals and configuration linking.
 
+#### LazyVim and Neovim
+
+- Offer one LazyVim selection. Show Neovim directly beneath LazyVim and retain Git as a shared dependency. Keep Neovim independently selectable when no selected tool requires it.
+- Let the Neovim configuration bootstrap `lazy.nvim`, which installs LazyVim and its plugins. Remove the separate `lazy.nvim` selection and keep its health checks under LazyVim.
+- Rig currently detects LazyVim without an installation provider. Recognize configuration-based setup in `rig tools manage`. If the configuration is missing, explain how to set it up. Keep configuration linking in `rig sync` and package installation in `rig install`.
+
+#### Full-screen interface and automation
+
+- Keep the current CLI and interactive behaviour until the full-screen terminal interface is ready.
+- Build a keyboard-driven, full-screen app for managing machines, tools, installs, updates, diagnostics and configuration sync. Reuse the same planning, validation and execution logic across the app and CLI.
+- Make CLI commands usable unattended by agents, with explicit inputs, predictable output and exit codes. Keep interactive decisions in the app.
+- Defer `rig tools add` and `rig tools remove` until the full-screen workflow is designed. The add form has two fields, an executable command such as `nvim` or `tig` and a picker for the installation provider. Expose equivalent operations through the unattended CLI.
+
 ### Phase 4 — Your environment
 
 - Create shaps80/rigenv.
