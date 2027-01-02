@@ -152,6 +152,26 @@ func (o ownership) message() string {
 	return o.Problem
 }
 
+func (o ownership) guidance() string {
+	switch o.Problem {
+	case "Unknown provider":
+		if strings.HasPrefix(o.Path, "/usr/bin/") || strings.HasPrefix(o.Path, "/bin/") {
+			return "Keep the system copy and check your PATH."
+		}
+		return "Uninstall the current version, then run 'rig install'."
+	case "No package configured", "No package", "Unsupported package manager":
+		return "Choose a supported provider in rig.toml."
+	case "Outside Swiftly":
+		return "Select a Swiftly toolchain and check your PATH."
+	case "Homebrew shadowed":
+		return "Put Homebrew first on your PATH."
+	case "Homebrew unavailable", "WinGet unavailable", "APT unavailable":
+		return "Install " + strings.TrimSuffix(o.Problem, " unavailable") + " and try again."
+	default:
+		return "Check your PATH and try again."
+	}
+}
+
 func (r Report) owner(id string) ownership {
 	t := r.Manifest.Tools[id]
 	if !r.Found[id] {

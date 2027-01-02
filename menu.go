@@ -34,7 +34,7 @@ type summary struct {
 }
 type itemState struct {
 	locked, invalid, reserveWarnings bool
-	warning, path                    string
+	warning, guidance                string
 	detail, description              string
 }
 type menu struct {
@@ -48,6 +48,15 @@ type menu struct {
 	onSelect             func(Selection, string)
 }
 
+func (m menu) firstInvalid(states map[string]itemState) int {
+	for i, item := range m.rows {
+		if states[item.id].invalid {
+			return i
+		}
+	}
+	return -1
+}
+
 func (m menu) Init() tea.Cmd { return nil }
 func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch key := msg.(type) {
@@ -59,12 +68,9 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "enter":
 			if m.evaluate != nil {
-				states := m.evaluate(m.choices)
-				for i, item := range m.rows {
-					if states[item.id].invalid {
-						m.index = i
-						return m, nil
-					}
+				if i := m.firstInvalid(m.evaluate(m.choices)); i >= 0 {
+					m.index = i
+					return m, nil
 				}
 			}
 			m.accepted = true
@@ -109,7 +115,7 @@ func (m menu) itemLine(i, width int, state itemState) string {
 	if m.evaluate != nil {
 		box := "[ ]"
 		if state.invalid {
-			box = "[" + icon("!") + "]"
+			box = paint("2", "[!]")
 		} else if state.locked {
 			box = paint("2", "[✓]")
 		} else if m.choices[item.id] {
@@ -206,9 +212,9 @@ func (m menu) View() string {
 		lines = append(lines, m.itemLine(i, w, states[item.id]))
 	}
 	if m.evaluate != nil && len(m.rows) > 0 {
-		footer = checklistFooter(states[m.rows[m.index].id], w, h, m.action)
+		footer = checklistFooter(states[m.rows[m.index].id], w, h, keyHints(w, m.action, m.firstInvalid(states) >= 0))
 	} else {
-		footer = []string{"", keyHints(w, "")}
+		footer = []string{"", keyHints(w, "", false)}
 	}
 	// Reserve the footer before slicing the viewport so focus never scrolls
 	// behind the description or shortcuts.
@@ -229,7 +235,7 @@ func (m menu) View() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func keyHints(width int, action string) string {
+func keyHints(width int, action string, disabled bool) string {
 	key := func(name, action string) string {
 		return name + " " + paint("2", action)
 	}
@@ -242,6 +248,14 @@ func keyHints(width int, action string) string {
 		return "↑↓  enter  esc"
 	}
 	toggle, save := key("space", "Toggle"), key("enter", action)
+	enter := "enter"
+	if disabled {
+		enter = paint("2", enter)
+		save = paint("2", "enter "+action)
+		if !colors {
+			save = "enter Review"
+		}
+	}
 	full := strings.Join([]string{move, toggle, save, cancel}, "   ")
 	if ansi.StringWidth(full) <= width {
 		return full
@@ -254,16 +268,16 @@ func keyHints(width int, action string) string {
 		return compact
 	}
 	if width >= 18 {
-		return "↑↓ space enter esc"
+		return "↑↓ space " + enter + " esc"
 	}
-	return "space enter esc"
+	return "space " + enter + " esc"
 }
 
 func divider(width int) string {
 	return paint("2", strings.Repeat("─", min(32, width)))
 }
 
-func checklistFooter(state itemState, w, h int, action string) []string {
+func checklistFooter(state itemState, w, h int, hints string) []string {
 	var ret []string
 	if h >= 12 {
 		ret = []string{"", divider(w)}
@@ -272,7 +286,7 @@ func checklistFooter(state itemState, w, h int, action string) []string {
 		// Reserve the same space on every row so toggling a warning never moves the list.
 		rows := min(5, max(2, h-len(ret)-4))
 		var lines []string
-		add := func(code, text string, limit int) {
+		add := func(text string, limit int) {
 			if limit <= 0 || text == "" {
 				return
 			}
@@ -282,35 +296,29 @@ func checklistFooter(state itemState, w, h int, action string) []string {
 				parts = parts[:limit]
 			}
 			for _, l := range parts {
-				lines = append(lines, paint(code, l))
+				lines = append(lines, paint("2", l))
 			}
 		}
 		if state.warning == "" {
-			add("2", state.description, min(2, rows-1))
-			add("2", state.detail, rows-len(lines))
+			add(state.description, min(2, rows-1))
+			add(state.detail, rows-len(lines))
 		} else {
-			reserve := 0
-			if state.invalid {
-				reserve++
-			}
-			if state.locked {
-				reserve++
-			}
-			left := rows - 1 - reserve
-			if state.path != "" {
-				left--
-			}
-			add("2", state.description, min(2, left))
-			add("33", state.warning, 1)
-			add("2", state.path, rows-len(lines)-reserve)
-			if state.invalid {
-				message := "Rig cannot manage this tool."
-				if w < ansi.StringWidth(message) {
-					message = "Cannot manage tool."
+			height := func(text string) int {
+				if text == "" {
+					return 0
 				}
-				lines = append(lines, message)
+				return 1 + strings.Count(ansi.Wrap(text, w, ""), "\n")
 			}
-			add("2", state.detail, rows-len(lines))
+			lock := 0
+			if state.locked {
+				lock = 1
+			}
+			guide := min(height(state.guidance), max(0, rows-lock-1))
+			available := rows - lock - guide
+			add(state.description, min(2, available-height(state.warning)))
+			add(state.warning, available-len(lines))
+			add(state.guidance, guide)
+			add(state.detail, rows-len(lines))
 		}
 		ret = append(ret, lines...)
 		for i := len(lines); i < rows; i++ {
@@ -319,7 +327,7 @@ func checklistFooter(state itemState, w, h int, action string) []string {
 		if h >= 7 {
 			ret = append(ret, "")
 		}
-		return append(ret, keyHints(w, action))
+		return append(ret, hints)
 	}
 	rows := min(3, (56+w-1)/w)
 	text := strings.Split(ansi.Wrap(state.detail, w, ""), "\n")
@@ -352,7 +360,7 @@ func checklistFooter(state itemState, w, h int, action string) []string {
 	} else if h >= 6 {
 		ret = append(ret, "")
 	}
-	return append(ret, keyHints(w, action))
+	return append(ret, hints)
 }
 func targets(command, target string) ([]Machine, error) {
 	if target == "local" {

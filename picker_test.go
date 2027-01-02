@@ -238,7 +238,7 @@ func TestKeyHints(t *testing.T) {
 		{19, "Save", "↑↓ space enter esc"},
 	} {
 		colors = false
-		if got := keyHints(tc.width, tc.action); got != tc.want {
+		if got := keyHints(tc.width, tc.action, false); got != tc.want {
 			t.Errorf("plain: %q", got)
 		}
 		colors = true
@@ -246,7 +246,7 @@ func TestKeyHints(t *testing.T) {
 		for _, action := range []string{"Move", "Select", "Toggle", "Save", "Install", "Cancel"} {
 			want = strings.ReplaceAll(want, action, "\x1b[2m"+action+"\x1b[0m")
 		}
-		if got := keyHints(tc.width, tc.action); got != want {
+		if got := keyHints(tc.width, tc.action, false); got != want {
 			t.Errorf("styled: %q", got)
 		}
 	}
@@ -310,24 +310,31 @@ func TestManageInvalidChoice(t *testing.T) {
 		p.width = width
 		colors = true
 		view := p.View()
-		if strings.Contains(view, "!") || !strings.Contains(view, paint("33", "Unknown provider")) || strings.Contains(view, "cannot manage") {
+		if strings.Contains(view, "!") || !strings.Contains(view, paint("2", "Unknown provider • ~/.local/bin/c3c")) || strings.Contains(view, "Uninstall") {
 			t.Fatal(view)
 		}
 		key(tea.KeySpace)
-		if !strings.Contains(p.View(), "["+icon("!")+"]") {
+		if !strings.Contains(p.View(), paint("2", "[!]")) || strings.Contains(p.View(), "\x1b[33m") || !strings.Contains(p.View(), paint("2", "enter Save")) {
 			t.Fatal(p.View())
 		}
 		key(tea.KeyDown)
+		if !strings.Contains(p.View(), paint("2", "enter Save")) {
+			t.Fatal("Save enabled on another row")
+		}
 		key(tea.KeyEnter)
 		if p.accepted || p.rows[p.index].id != "c3" || r.Managed["c3"] {
 			t.Fatal("invalid choice accepted")
 		}
 		colors = false
 		view = p.View()
-		if !strings.Contains(view, "[!] C3") || !strings.Contains(view, "Unknown provider\n  ~/.local/bin/c3c\n  Rig cannot manage this tool.") || strings.Contains(view, "[✓] C3") {
+		if !strings.Contains(view, "[!] C3") || !strings.Contains(view, "Unknown provider • ~/.local/bin/c3c") || !strings.Contains(strings.Join(strings.Fields(view), " "), "Uninstall the current version, then run 'rig install'.") || !strings.Contains(view, "enter Review") || strings.Contains(view, "[✓] C3") {
 			t.Fatal(view)
 		}
 		key(tea.KeySpace)
+		colors = true
+		if !strings.Contains(p.View(), "enter "+paint("2", "Save")) {
+			t.Fatal("Save did not re-enable")
+		}
 	}
 	key(tea.KeyEnter)
 	if !p.accepted || p.choices["c3"] {

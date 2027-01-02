@@ -184,8 +184,11 @@ func newPicker(r Report, mode pickerMode) menu {
 			}
 			if info, ok := r.Providers[id]; manage && ok {
 				if info.Problem != "" {
-					state.warning, state.path = info.Problem, info.Path
+					state.warning = info.message()
 					state.invalid = s[id]
+					if state.invalid {
+						state.guidance = info.guidance()
+					}
 					if !state.locked {
 						state.detail = ""
 					}
