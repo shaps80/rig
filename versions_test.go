@@ -147,6 +147,7 @@ func renderOutput(t *testing.T, fn func()) string {
 
 func TestToolReports(t *testing.T) {
 	m, _ := parse(example)
+	m.Tools["rex"] = Tool{Name: "Rex", Command: "rex"}
 	r := Report{OS: "darwin", Manifest: m, Found: map[string]bool{"git": true, "gh": true, "rex": true}, Versions: map[string]ToolVersion{
 		"rex": {Installed: "1.1.0-preview.4", Latest: "1.1.0-preview.5", Checked: time.Now().Add(-time.Hour), Cached: true},
 		"git": {Installed: "2.49.0", Latest: "2.49.0"}, "gh": {Installed: "2.105.0"},

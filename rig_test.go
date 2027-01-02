@@ -184,7 +184,7 @@ func TestStandaloneNeovim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := Selection{"lazyvim": true, "lazy": true, "neovim": true, "git": false}
+	old := Selection{"rex": true, "lazyvim": true, "lazy": true, "neovim": true, "git": false}
 	for _, kind := range []string{"selections", "managed"} {
 		if err := saveJSON(m.Name+"-"+kind+".json", old); err != nil {
 			t.Fatal(err)
@@ -216,7 +216,7 @@ func TestStandaloneNeovim(t *testing.T) {
 		for _, mode := range []pickerMode{manageChoices, installChoices} {
 			p := newPicker(r, mode)
 			for _, item := range p.rows {
-				if item.id == "lazy" || item.id == "lazyvim" || item.id == "neovim" && (item.branch != "" || p.evaluate(p.choices)[item.id].locked) {
+				if item.id == "rex" || item.id == "lazy" || item.id == "lazyvim" || item.id == "neovim" && (item.branch != "" || p.evaluate(p.choices)[item.id].locked) {
 					t.Fatal(item)
 				}
 			}

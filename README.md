@@ -64,7 +64,7 @@ Installation choices and management preferences are saved separately on each mac
 
 `rig tools` reads installed versions on the selected machine. Rig looks for executables on its PATH and checks the local Oh My Zsh repository. Untagged checkouts show a short commit ID.
 
-`rig status` checks installed tools against published releases, including tools you manage yourself. Rex follows the installed release channel. Git and Zsh use Homebrew's stable versions on macOS and Linux. Git on Windows uses Git for Windows releases. Your package manager may offer a different version.
+`rig status` checks installed tools against published releases, including tools you manage yourself. Git and Zsh use Homebrew's stable versions on macOS and Linux. Git on Windows uses Git for Windows releases. Your package manager may offer a different version.
 
 Each machine caches successful checks separately. If a source is unreachable, Rig shows the last result for the same installed version or marks the check unavailable. Checking for updates leaves installed tools unchanged.
 

@@ -41,12 +41,6 @@ dependencies = ["git"]
 config = "tig"
 providers = { darwin = "brew:tig", linux = "apt:tig" }
 
-[tools.rex]
-name = "Rex"
-description = "Terminal and remote machine access"
-command = "rex"
-config = "rex"
-
 [tools.swiftly]
 name = "Swiftly"
 description = "Swift toolchain manager"
