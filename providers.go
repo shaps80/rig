@@ -18,7 +18,7 @@ const installTimeout = 10 * time.Minute
 // Manifest values select a package, never an executable or shell fragment.
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+@-]*$`)
 var managers = map[string]string{"brew": "brew", "apt": "apt-get", "winget": "winget"}
-var managerNames = map[string]string{"git": "Git for Windows", "c3zip": "C3 release", "omz": "Git", "swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
+var managerNames = map[string]string{"zip": "GitHub release", "git": "Git for Windows", "c3zip": "C3 release", "omz": "Git", "swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
 
 func availableManagers() Selection {
 	available := Selection{}
@@ -35,6 +35,12 @@ func (r Report) resolve(id string) (packageRef, string) {
 	t := r.Manifest.Tools[id]
 	if r.OS == "windows" {
 		if p := windowsPackage(id, t); p.Manager != "" {
+			// Keep existing WinGet installations with their original provider.
+			if p.Manager == "zip" && r.Found[id] {
+				if path, err := executable(id, t.Command); err == nil && knownPackage(packageRef{"winget", portablePackages[id]}, id, path) {
+					return resolvePackage("windows", "winget:"+portablePackages[id], r.Managers)
+				}
+			}
 			return p, ""
 		}
 	}
@@ -118,6 +124,9 @@ func (p packageRef) packageCommand(ctx context.Context, target string) (*exec.Cm
 func (s packageStep) apply(progress progressFunc) error {
 	p := s.Package
 	if runtime.GOOS == "windows" {
+		if p.Manager == "zip" {
+			return installPortable(p.Name, s.Target, progress)
+		}
 		switch p {
 		case gitTig:
 			return installTig()

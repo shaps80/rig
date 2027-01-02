@@ -182,16 +182,14 @@ func (r Report) updateStep(id, current string) packageStep {
 			return step
 		}
 	}
-	windows := windowsPackage(id, tool)
-	if r.OS == "windows" && windows == gitTig {
+	provider, problem := r.resolve(id)
+	if provider == gitTig {
 		return step
 	}
-	if tool.Provider == "omz" || strings.HasPrefix(info.Approval, "swiftly:") || r.OS == "windows" && windows == c3Zip {
-		if tool.Provider == "omz" {
-			step.Package = omzPackage
-		} else if r.OS == "windows" && windows == c3Zip {
-			step.Package = c3Zip
-		} else {
+	viaSwiftly := strings.HasPrefix(info.Approval, "swiftly:")
+	if provider == omzPackage || viaSwiftly || provider == c3Zip || provider.Manager == "zip" {
+		step.Package = provider
+		if viaSwiftly {
 			step.Package = packageRef{"swiftly", id}
 		}
 		v, ok := r.Versions[id]
@@ -205,7 +203,7 @@ func (r Report) updateStep(id, current string) packageStep {
 		}
 		return step
 	}
-	step.Package, step.Blocked = r.resolve(id)
+	step.Package, step.Blocked = provider, problem
 	if step.Blocked == "" {
 		step.Target, step.Blocked = step.Package.candidate(id, current)
 		if step.Blocked == "Installed version differs" || step.Blocked == "Not installed by Homebrew" {

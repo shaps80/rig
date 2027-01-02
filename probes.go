@@ -56,6 +56,10 @@ func executable(id, name string) (string, error) {
 	}
 	if runtime.GOOS == "windows" {
 		switch id {
+		case "fd", "rg":
+			if bin, err := exec.LookPath(portableExe(id)); err == nil {
+				return bin, nil
+			}
 		case "c3":
 			for _, path := range []string{c3Exe(), filepath.Join(home(), ".c3", "c3c.exe")} {
 				if bin, err := exec.LookPath(path); err == nil {
@@ -72,13 +76,14 @@ func executable(id, name string) (string, error) {
 	return "", err
 }
 
+var portablePackages = map[string]string{"fd": "sharkdp.fd", "rg": "BurntSushi.ripgrep.MSVC"}
+
 func wingetExecutable(id, name string) (string, error) {
 	local, programs := os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles")
 	dirs := []string{filepath.Join(local, "Microsoft", "WinGet", "Links"), filepath.Join(programs, "WinGet", "Links")}
 	// Without symlink support WinGet adds the extracted directory to
 	// future shells' PATH instead of creating a link.
-	if id == "fd" || id == "rg" {
-		pkg := map[string]string{"fd": "sharkdp.fd", "rg": "BurntSushi.ripgrep.MSVC"}[id]
+	if pkg := portablePackages[id]; pkg != "" {
 		for _, root := range []string{filepath.Join(local, "Microsoft"), programs} {
 			if !filepath.IsAbs(root) {
 				continue

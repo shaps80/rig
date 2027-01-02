@@ -36,13 +36,13 @@ providers = { darwin = "brew:neovim", linux = "apt:neovim", windows = "winget:Ne
 name = "ripgrep"
 command = "rg"
 description = "Search file contents"
-providers = { darwin = "brew:ripgrep", linux = "apt:ripgrep", windows = "winget:BurntSushi.ripgrep.MSVC" }
+providers = { darwin = "brew:ripgrep", linux = "apt:ripgrep", windows = "zip:rg" }
 
 [tools.fd]
 name = "fd"
 command = "fd"
 description = "Find files by name"
-providers = { darwin = "brew:fd", linux = "apt:fd-find", windows = "winget:sharkdp.fd" }
+providers = { darwin = "brew:fd", linux = "apt:fd-find", windows = "zip:fd" }
 
 [tools.tig]
 name = "tig"

@@ -34,6 +34,8 @@ The default environment installs Neovim through the platform package manager. Yo
 
 ### Windows
 
+Rig installs fd and ripgrep from their official releases into `~/.local/bin`. It verifies each ZIP’s SHA-256 digest before extracting the executable. Existing WinGet installations continue to use WinGet.
+
 Rig installs C3 from the official x64 or ARM64 release ZIP, verifies its SHA-256 digest and adds `~/.local/share/rig/c3` to your user PATH. Open a new terminal to use `c3c`. Existing C3 installations from other sources stay unmanaged.
 
 Selecting tig also selects Git for Windows. Rig uses the bundled tig executable and creates `~/.local/bin/tig.cmd` if needed. Git updates include tig.

@@ -110,6 +110,9 @@ func brewOwner(pkg packageRef, name, path string) bool {
 }
 
 func knownPackage(p packageRef, id, path string) bool {
+	if p.Manager == "zip" {
+		return sameFile(path, portableExe(id)) && ownedPortable(id)
+	}
 	if p == gitTig || p == c3Zip {
 		return windowsOwner(p, path)
 	}
@@ -199,10 +202,12 @@ func (r Report) owner(id string) ownership {
 	}
 	if !r.Found[id] {
 		p, problem := r.resolve(id)
-		if p == c3Zip || p == gitTig {
+		if p == c3Zip || p == gitTig || p.Manager == "zip" {
 			path := c3Dir()
 			if p == gitTig {
 				path = tigLauncher()
+			} else if p.Manager == "zip" {
+				path = portableExe(id)
 			}
 			if _, err := os.Lstat(path); !os.IsNotExist(err) {
 				return ownership{Problem: "Installation path in use", Path: displayPath(path)}

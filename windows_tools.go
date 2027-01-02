@@ -21,6 +21,8 @@ var gitTig = packageRef{"git", "tig"}
 func windowsPackage(id string, t Tool) packageRef {
 	if t.Command == binaries[id] {
 		switch {
+		case portablePackages[id] != "" && t.Providers["windows"] == "zip:"+id:
+			return packageRef{"zip", id}
 		case id == "c3" && t.Providers["windows"] == "c3zip:c3c":
 			return c3Zip
 		case id == "tig" && t.Providers["windows"] == "git:tig":
@@ -181,22 +183,43 @@ func unpackC3(file, dir string) error {
 	return nil
 }
 
-func downloadC3(tmp, target string, progress progressFunc) (string, error) {
+func windowsAsset(id, tag, arch string) string {
+	if id == "c3" {
+		return c3Asset(arch)
+	}
+	cpu := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[arch]
+	if cpu == "" || portablePackages[id] == "" {
+		return ""
+	}
+	name := map[string]string{"fd": "fd", "rg": "ripgrep"}[id]
+	return name + "-" + tag + "-" + cpu + "-pc-windows-msvc.zip"
+}
+
+func downloadWindowsZip(id, path, target string, progress progressFunc) (string, error) {
+	prefix := "v"
+	if id == "rg" {
+		prefix = ""
+	}
 	endpoint := "latest"
 	if target != "" {
 		if !stable("v" + target) {
-			return "", fmt.Errorf("invalid C3 version")
+			return "", fmt.Errorf("invalid release version")
 		}
-		endpoint = "tags/v" + target
+		endpoint = "tags/" + prefix + target
 	}
 	var release struct {
 		Tag    string `json:"tag_name"`
 		Assets []struct{ Name, Digest string }
 	}
-	if !readFeed("https://api.github.com/repos/c3lang/c3c/releases/"+endpoint, &release) || !stable(release.Tag) || target != "" && release.Tag != "v"+target {
-		return "", fmt.Errorf("C3 release unavailable")
+	repo := repositories[id]
+	if !readFeed("https://api.github.com/repos/"+repo+"/releases/"+endpoint, &release) {
+		return "", fmt.Errorf("release unavailable")
 	}
-	name := c3Asset(runtime.GOARCH)
+	version, ok := strings.CutPrefix(release.Tag, prefix)
+	if !ok || !stable("v"+version) || target != "" && version != target {
+		return "", fmt.Errorf("unexpected release version")
+	}
+	name := windowsAsset(id, release.Tag, runtime.GOARCH)
 	digest := ""
 	for _, asset := range release.Assets {
 		if asset.Name == name {
@@ -204,30 +227,38 @@ func downloadC3(tmp, target string, progress progressFunc) (string, error) {
 		}
 	}
 	if name == "" || !strings.HasPrefix(digest, "sha256:") {
-		return "", fmt.Errorf("verified C3 download unavailable")
+		return "", fmt.Errorf("verified download unavailable")
 	}
-	path := filepath.Join(tmp, "c3.zip")
 	f, err := os.Create(path)
 	if err != nil {
 		return "", err
 	}
 	hash := sha256.New()
-	err = fetch("https://github.com/c3lang/c3c/releases/download/"+release.Tag+"/"+name, io.MultiWriter(f, hash), 128<<20, installTimeout, progress)
+	err = fetch("https://github.com/"+repo+"/releases/download/"+release.Tag+"/"+name, io.MultiWriter(f, hash), 128<<20, installTimeout, progress)
 	if err = errors.Join(err, f.Close()); err != nil {
 		return "", err
 	}
 	if fmt.Sprintf("sha256:%x", hash.Sum(nil)) != digest {
-		return "", fmt.Errorf("C3 checksum mismatch")
+		return "", fmt.Errorf("release checksum mismatch")
+	}
+	return release.Tag, nil
+}
+
+func downloadC3(tmp, target string, progress progressFunc) (string, error) {
+	path := filepath.Join(tmp, "c3.zip")
+	tag, err := downloadWindowsZip("c3", path, target, progress)
+	if err != nil {
+		return "", err
 	}
 	if err = unpackC3(path, tmp); err != nil {
 		return "", err
 	}
 	bin := filepath.Join(tmp, "c3", "c3c.exe")
 	output, err := probe(bin, "--version")
-	if err != nil || "v"+installedVersion("c3", output) != release.Tag {
-		return "", fmt.Errorf("could not verify C3 %s", release.Tag)
+	if err != nil || "v"+installedVersion("c3", output) != tag {
+		return "", fmt.Errorf("could not verify C3 %s", tag)
 	}
-	return release.Tag, nil
+	return tag, nil
 }
 
 func addC3Path() error {
@@ -297,6 +328,120 @@ func installC3(target string, progress progressFunc) error {
 	}
 	if target != "" {
 		return os.RemoveAll(old)
+	}
+	return nil
+}
+
+func portableExe(id string) string {
+	return filepath.Join(home(), ".local", "bin", id+".exe")
+}
+
+func ownedPortable(id string) bool {
+	var expected string
+	if readJSON(id+"-sha256.json", &expected) != nil {
+		return false
+	}
+	path := portableExe(id)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<20 {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	hash := sha256.New()
+	_, err = io.Copy(hash, f)
+	return err == nil && fmt.Sprintf("%x", hash.Sum(nil)) == expected
+}
+
+// Only extract the expected executable, never archive-supplied paths.
+func extractPortable(archive, entry, dest string) (string, error) {
+	z, err := zip.OpenReader(archive)
+	if err != nil {
+		return "", err
+	}
+	defer z.Close()
+	for _, file := range z.File {
+		if file.Name != entry {
+			continue
+		}
+		if !file.Mode().IsRegular() || file.UncompressedSize64 > 64<<20 {
+			return "", fmt.Errorf("invalid executable in archive")
+		}
+		src, err := file.Open()
+		if err != nil {
+			return "", err
+		}
+		defer src.Close()
+		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+		if err != nil {
+			return "", err
+		}
+		hash := sha256.New()
+		_, err = io.Copy(io.MultiWriter(out, hash), src)
+		return fmt.Sprintf("%x", hash.Sum(nil)), errors.Join(err, out.Close())
+	}
+	return "", fmt.Errorf("release missing %s", entry)
+}
+
+func installPortable(id, target string, progress progressFunc) error {
+	if portablePackages[id] == "" {
+		return fmt.Errorf("unsupported package")
+	}
+	dest := portableExe(id)
+	dir := filepath.Dir(dest)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(dir, ".install-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	archive := filepath.Join(tmp, "release.zip")
+	tag, err := downloadWindowsZip(id, archive, target, progress)
+	if err != nil {
+		return err
+	}
+	next := filepath.Join(tmp, id+".exe")
+	entry := strings.TrimSuffix(windowsAsset(id, tag, runtime.GOARCH), ".zip") + "/" + id + ".exe"
+	digest, err := extractPortable(archive, entry, next)
+	if err != nil {
+		return err
+	}
+	output, err := probe(next, "--version")
+	if err != nil || installedVersion(id, output) != strings.TrimPrefix(tag, "v") {
+		return fmt.Errorf("could not verify %s %s", id, tag)
+	}
+	if path, err := executable(id, id); err == nil && !sameFile(path, dest) {
+		return fmt.Errorf("another installation is on PATH: %s", path)
+	}
+	return publishPortable(id, next, digest, target != "")
+}
+
+func publishPortable(id, next, digest string, update bool) error {
+	dest := portableExe(id)
+	old := next + ".previous"
+	if update {
+		if !ownedPortable(id) {
+			return fmt.Errorf("provider changed")
+		}
+		if err := os.Link(dest, old); err != nil {
+			return err
+		}
+		if err := os.Rename(next, dest); err != nil {
+			return err
+		}
+	} else if err := os.Link(next, dest); err != nil {
+		return err
+	}
+	if err := saveJSON(id+"-sha256.json", digest); err != nil {
+		if update {
+			return errors.Join(err, os.Rename(old, dest))
+		}
+		return errors.Join(err, os.Remove(dest))
 	}
 	return nil
 }
