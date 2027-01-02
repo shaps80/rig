@@ -57,12 +57,22 @@ Publish completed changes as patch releases during 0.1.x unless the user asks to
 - rig update
 - rig update self
 - rig sync
+- rig restore
 - Dependency validation, approvals and configuration linking.
 
 #### Neovim and configuration sync
 
 - Keep Neovim as the only editor selection. Install and update the `nvim` executable through the platform package manager.
 - Link the environment’s `nvim` configuration through `rig sync`. Let that configuration bootstrap lazy.nvim, LazyVim and plugins when Neovim starts. Keep plugin management out of Rig’s tool list and package operations.
+- On first sync, ask for the environment repository as `owner/repo` or a URL. Remember the repository and branch per machine. Use a dedicated checkout under `~/.local/state/rigenv`.
+- Check dependencies before replacing configuration. Restrict Git changes to the configuration allowlist and respect ignore rules. Offer to commit and push local changes before pulling. Include the source machine in the commit message. On skip or failure, stop and show the checkout path.
+
+#### Configuration backups and restore
+
+- Before sync replaces configuration, save a timestamped snapshot on the target machine. Preserve the contents behind Rig-managed links so later checkout changes cannot alter the snapshot. Record absent paths so restore can reproduce the previous state. Stop if the backup fails.
+- Retain snapshots indefinitely. Back up configuration only. Leave installed tools and versions to `rig update`.
+- Use the shared machine picker for `rig restore`, followed by a newest-first single-select list under **Restore backup**. Show only the local date and time in each row. Use Go layout `02 Jan 2006  15:04` with a zero-padded day and two spaces before the 24-hour time. Keep snapshot identifiers separate from display labels.
+- Enter restores the selected configuration snapshot. Esc cancels. Restoring does not create another backup.
 
 #### Full-screen interface and automation
 
