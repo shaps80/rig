@@ -191,6 +191,11 @@ func (m Manifest) choices() (Selection, error) {
 	if s == nil {
 		return nil, fmt.Errorf("invalid selections")
 	}
+	for id := range s {
+		if _, ok := m.Tools[id]; !ok {
+			delete(s, id)
+		}
+	}
 	for id := range m.Tools {
 		if !m.supported(id, runtime.GOOS) {
 			s[id] = false

@@ -14,22 +14,12 @@ description = "GitHub from the terminal"
 command = "gh"
 providers = { darwin = "brew:gh", linux = "apt:gh", windows = "winget:GitHub.cli" }
 
-[tools.lazyvim]
-name = "LazyVim"
-description = "Neovim distribution and editor configuration"
-config = "nvim"
-dependencies = ["neovim", "lazy"]
-
 [tools.neovim]
 name = "Neovim"
 command = "nvim"
+config = "nvim"
 description = "Terminal text editor"
 providers = { darwin = "brew:neovim", linux = "apt:neovim", windows = "winget:Neovim.Neovim" }
-
-[tools.lazy]
-name = "lazy.nvim"
-description = "Neovim plugin manager"
-dependencies = ["git", "neovim"]
 
 [tools.rg]
 name = "ripgrep"

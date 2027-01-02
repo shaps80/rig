@@ -30,6 +30,8 @@ Rig uses the target machine’s package manager. Install Homebrew on macOS, WinG
 
 Rig installs dependencies first and verifies each new tool before marking it as managed. Existing tools keep their current management settings. If an install fails, dependent tools are skipped and unrelated installs continue. Run `rig install` again to retry missing tools.
 
+The default environment installs Neovim through the platform package manager. Your Neovim configuration handles LazyVim, lazy.nvim and plugins.
+
 ### Manage existing tools
 
 ```sh
@@ -60,7 +62,7 @@ Installation choices and management preferences are saved separately on each mac
 
 ## Version checks
 
-`rig tools` reads installed versions on the selected machine. Rig looks for executables on its PATH and checks the local repositories for LazyVim, lazy.nvim and Oh My Zsh. Untagged checkouts show a short commit ID.
+`rig tools` reads installed versions on the selected machine. Rig looks for executables on its PATH and checks the local Oh My Zsh repository. Untagged checkouts show a short commit ID.
 
 `rig status` checks installed tools against published releases, including tools you manage yourself. Rex follows the installed release channel. Git and Zsh use Homebrew's stable versions on macOS and Linux. Git on Windows uses Git for Windows releases. Your package manager may offer a different version.
 

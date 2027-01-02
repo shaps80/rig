@@ -30,12 +30,12 @@ func TestGraph(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := Selection{"tig": true, "lazyvim": true}
-	if got := m.required(s); got["git"] == "" || got["neovim"] == "" || got["gh"] != "" || got["rg"] != "" || got["fd"] != "" {
+	s := Selection{"tig": true, "omz": true}
+	if got := m.required(s); got["git"] == "" || got["zsh"] == "" || got["gh"] != "" || got["rg"] != "" || got["fd"] != "" {
 		t.Fatal(got)
 	}
-	s["lazyvim"] = false
-	if got := m.required(s); got["git"] != "tig" || got["neovim"] != "" {
+	s["omz"] = false
+	if got := m.required(s); got["git"] != "tig" || got["zsh"] != "" {
 		t.Fatal(got)
 	}
 	s["tig"] = false
@@ -125,20 +125,20 @@ func TestRelease(t *testing.T) {
 
 func TestMenuLocksAndStandaloneChoices(t *testing.T) {
 	m, _ := parse(example)
-	r := Report{Manifest: m, OS: "darwin", Selected: Selection{"lazyvim": true}}
+	r := Report{Manifest: m, OS: "darwin", Selected: Selection{"omz": true}}
 	ui := newPicker(r, installChoices)
-	ui.rows = []row{{id: "neovim"}, {id: "lazyvim"}}
+	ui.rows = []row{{id: "zsh"}, {id: "omz"}}
 	space := tea.KeyMsg{Type: tea.KeySpace}
 	ui.Update(space)
-	if ui.choices["neovim"] {
+	if ui.choices["zsh"] {
 		t.Fatal("toggled a required tool")
 	}
 	ui.index = 1
 	ui.Update(space)
 	ui.index = 0
 	ui.Update(space)
-	if !ui.choices["neovim"] || ui.choices["lazyvim"] {
-		t.Fatal("expected standalone Neovim")
+	if !ui.choices["zsh"] || ui.choices["omz"] {
+		t.Fatal("expected standalone Zsh")
 	}
 }
 
@@ -174,6 +174,52 @@ func TestSelfUpdateWithoutPrompt(t *testing.T) {
 		err := process(options{command: "update self"}, Machine{})
 		if err == nil || err.Error() != "checksum mismatch" {
 			t.Fatalf("interactive=%t: %v", tty, err)
+		}
+	}
+}
+
+func TestStandaloneNeovim(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	m, err := parse(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := Selection{"lazyvim": true, "lazy": true, "neovim": true, "git": false}
+	for _, kind := range []string{"selections", "managed"} {
+		if err := saveJSON(m.Name+"-"+kind+".json", old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choices, err := m.choices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := m.management()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []Selection{choices, saved.Choices} {
+		if len(s) != 2 || !s["neovim"] || s["git"] {
+			t.Fatal(s)
+		}
+	}
+	n := m.Tools["neovim"]
+	if n.Config != "nvim" || n.Command != "nvim" || len(n.Dependencies) > 0 {
+		t.Fatal(n)
+	}
+	for _, platform := range []string{"linux", "darwin", "windows"} {
+		r := Report{OS: platform, Manifest: m, Selected: choices, Managed: saved.Choices, Managers: Selection{"brew": true, "apt": true, "winget": true}}
+		steps := installationPlan(r)
+		if len(steps) != 1 || steps[0].ID != "neovim" || steps[0].Blocked != "" {
+			t.Fatal(steps)
+		}
+		for _, mode := range []pickerMode{manageChoices, installChoices} {
+			p := newPicker(r, mode)
+			for _, item := range p.rows {
+				if item.id == "lazy" || item.id == "lazyvim" || item.id == "neovim" && (item.branch != "" || p.evaluate(p.choices)[item.id].locked) {
+					t.Fatal(item)
+				}
+			}
 		}
 	}
 }

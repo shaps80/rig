@@ -22,6 +22,10 @@ func windowsReport(t *testing.T) Report {
 
 func TestPickerTree(t *testing.T) {
 	r := windowsReport(t)
+	r.OS = "darwin"
+	for id := range r.Selected {
+		r.Selected[id] = r.Manifest.supported(id, r.OS)
+	}
 	p := newPicker(r, installChoices)
 	counts := map[string]int{}
 	for _, row := range p.rows {
@@ -29,7 +33,7 @@ func TestPickerTree(t *testing.T) {
 		if row.id == "git" && row.section != "Shared dependencies" {
 			t.Error("missing shared heading")
 		}
-		if row.id == "neovim" && row.branch != "        └── " {
+		if row.id == "neovim" && row.branch != "" {
 			t.Errorf("incorrect depth: %q", row.branch)
 		}
 	}
@@ -43,11 +47,10 @@ func TestPickerTree(t *testing.T) {
 		}
 	}
 	git := p.evaluate(p.choices)["git"]
-	if !git.locked || git.detail != "Required by LazyVim and tig." {
+	if !git.locked || git.detail != "Required by Oh My Zsh and tig." {
 		t.Fatal(git)
 	}
-	p.choices["lazyvim"] = false
-	p.choices["lazy"] = false
+	p.choices["omz"] = false
 	if got := p.evaluate(p.choices)["git"].detail; got != "Required by tig." {
 		t.Fatal(got)
 	}
@@ -67,13 +70,18 @@ func TestExistingDependencyOwnership(t *testing.T) {
 	if len(p.rows) != 2 || p.rows[0].id != "fd" || p.rows[1].id != "rg" {
 		t.Fatal(p.rows)
 	}
-	if v := ansi.Strip(p.View()); !strings.Contains(v, "Installed") || !strings.Contains(v, "Unsupported") || strings.Count(v, "LazyVim") != 1 || strings.Contains(v, "Shared dependencies") {
+	if v := ansi.Strip(p.View()); !strings.Contains(v, "Installed") || !strings.Contains(v, "Unsupported") || strings.Count(v, "Neovim") != 1 || strings.Contains(v, "Shared dependencies") {
 		t.Fatal(v)
 	}
 	r.Managed["tig"] = true
 	p = newPicker(r, manageChoices)
-	p.index = len(p.rows) - 1
-	if p.rows[p.index].id != "git" {
+	for i, item := range p.rows {
+		if item.id == "git" {
+			p.index = i
+			break
+		}
+	}
+	if p.rows[p.index].id != "git" || p.rows[p.index].branch == "" {
 		t.Fatal(p.rows)
 	}
 	state := p.evaluate(p.choices)["git"]
@@ -154,6 +162,7 @@ func TestManagedState(t *testing.T) {
 
 func TestManageTree(t *testing.T) {
 	r := windowsReport(t)
+	r.OS = "darwin"
 	for id := range r.Manifest.Tools {
 		r.Found[id] = true
 	}
@@ -172,21 +181,21 @@ func TestManageTree(t *testing.T) {
 	if mark, state := toolState(r, "git", nil); mark != "✓" || state != "Installed" {
 		t.Fatal(mark, state)
 	}
-	if got := p.evaluate(p.choices)["lazyvim"].detail; got != "Installed • Unmanaged" {
+	if got := p.evaluate(p.choices)["omz"].detail; got != "Installed • Unmanaged" {
 		t.Fatal(got)
 	}
-	toggle("lazyvim")
-	for _, id := range []string{"lazyvim", "lazy", "neovim", "git"} {
+	toggle("omz")
+	for _, id := range []string{"omz", "zsh", "git"} {
 		if !p.choices[id] || r.Managed[id] {
 			t.Fatalf("unexpected ownership for %s", id)
 		}
 		state := p.evaluate(p.choices)[id]
-		if id == "lazyvim" {
+		if id == "omz" {
 			if state.locked || state.detail != "Installed • Managed" {
 				t.Fatal(state)
 			}
 		} else {
-			if !state.locked || state.detail != "Required by LazyVim." {
+			if !state.locked || state.detail != "Required by Oh My Zsh." {
 				t.Fatal(state)
 			}
 			toggle(id)
@@ -199,7 +208,7 @@ func TestManageTree(t *testing.T) {
 		t.Fatal("selected unrelated parent")
 	}
 	toggle("tig")
-	toggle("lazyvim")
+	toggle("omz")
 	if !p.choices["git"] || !p.choices["tig"] {
 		t.Fatal("lost shared dependency")
 	}
@@ -207,7 +216,7 @@ func TestManageTree(t *testing.T) {
 	if !p.choices["git"] {
 		t.Fatal("Git should remain locked")
 	}
-	toggle("lazy")
+	toggle("zsh")
 	toggle("git")
 	if !p.choices["git"] {
 		t.Fatal("Tig still requires Git")
@@ -217,7 +226,7 @@ func TestManageTree(t *testing.T) {
 	if p.choices["git"] {
 		t.Fatal("Git should unlock once every parent is deselected")
 	}
-	if !strings.Contains(ansi.Strip(p.View()), "Version control\n  Installed • Unmanaged\n\n  Run 'rig update' to apply.") {
+	if view := ansi.Strip(p.View()); !strings.Contains(view, "Version control\n  Installed • Unmanaged") || strings.Contains(view, "Run 'rig update' to apply.") {
 		t.Fatal(p.View())
 	}
 }

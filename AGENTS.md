@@ -57,11 +57,10 @@ Publish completed changes as patch releases during 0.1.x unless the user asks to
 - rig sync
 - Dependency validation, approvals and configuration linking.
 
-#### LazyVim and Neovim
+#### Neovim and configuration sync
 
-- Offer one LazyVim selection. Show Neovim directly beneath LazyVim and retain Git as a shared dependency. Keep Neovim independently selectable when no selected tool requires it.
-- Let the Neovim configuration bootstrap `lazy.nvim`, which installs LazyVim and its plugins. Remove the separate `lazy.nvim` selection and keep its health checks under LazyVim.
-- Rig currently detects LazyVim without an installation provider. Recognize configuration-based setup in `rig tools manage`. If the configuration is missing, explain how to set it up. Keep configuration linking in `rig sync` and package installation in `rig install`.
+- Keep Neovim as the only editor selection. Install and update the `nvim` executable through the platform package manager.
+- Link the environment’s `nvim` configuration through `rig sync`. Let that configuration bootstrap lazy.nvim, LazyVim and plugins when Neovim starts. Keep plugin management out of Rig’s tool list and package operations.
 
 #### Full-screen interface and automation
 
