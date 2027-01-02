@@ -191,6 +191,7 @@ func (m *Machine) connect(install bool) error {
 }
 
 type Request struct {
+	Config    *configRequest `json:",omitempty"`
 	Command   string
 	Ownership Selection
 	Reviewed  map[string]ownership `json:",omitempty"`
@@ -201,6 +202,7 @@ type Request struct {
 	progress  progressFunc
 }
 type Report struct {
+	Config            *configResult `json:",omitempty"`
 	OS, Arch, Version string
 	Applied           bool `json:",omitempty"`
 	ProviderChecks    bool `json:",omitempty"`
@@ -223,6 +225,9 @@ type Report struct {
 
 func inspect(q Request) (Report, error) {
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: version, ProviderChecks: true}
+	if q.Config != nil && ((q.Command != "sync" && q.Command != "restore") || q.Upgrade != "" || q.Install != nil || q.Update != nil || q.Ownership != nil) {
+		return r, fmt.Errorf("invalid configuration request")
+	}
 	if q.Update != nil && (q.Command != "update" || q.Install != nil || q.Upgrade != "" || q.Ownership != nil) {
 		return r, fmt.Errorf("invalid update request")
 	}
@@ -238,6 +243,14 @@ func inspect(q Request) (Report, error) {
 			return r, err
 		}
 		r.Manifest = m
+		if q.Command == "restore" {
+			result, err := r.configuration(q.Command, q.Config)
+			r.Config = &result
+			if q.Config == nil {
+				r.Release, r.Live = currentRelease(false)
+			}
+			return r, err
+		}
 		saved, err := m.management()
 		if err != nil {
 			return r, err
@@ -252,6 +265,14 @@ func inspect(q Request) (Report, error) {
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)
+		if q.Command == "sync" {
+			result, err := r.configuration(q.Command, q.Config)
+			r.Config = &result
+			if q.Config == nil {
+				r.Release, r.Live = currentRelease(false)
+			}
+			return r, err
+		}
 		if q.Ownership != nil && (q.Command != "install" || q.Reviewed == nil) {
 			return r, fmt.Errorf("invalid ownership request")
 		}
@@ -308,7 +329,7 @@ func (m Machine) query(q Request) (Report, error) {
 	if q.Command == "update" {
 		seconds = 360
 	}
-	if q.Install != nil || q.Update != nil {
+	if q.Install != nil || q.Update != nil || q.Config != nil {
 		seconds = int(installTimeout/time.Second) + 50
 	}
 	if m.Windows {

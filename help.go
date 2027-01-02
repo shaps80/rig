@@ -12,7 +12,8 @@ var commands = []struct{ name, description string }{
 	{"update", "Update Rig and managed tools."},
 	{"update self", "Update only Rig."},
 	{"doctor", "Check dependencies, Git identity and GitHub sign-in."},
-	{"sync", "Check whether dependencies are ready for sync."},
+	{"sync", "Sync configuration with your environment repository."},
+	{"restore", "Restore a configuration backup."},
 }
 
 func isHelp(arg string) bool {

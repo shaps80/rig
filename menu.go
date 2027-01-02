@@ -218,7 +218,7 @@ func (m menu) View() string {
 		}
 		footer = checklistFooter(states[m.rows[m.index].id], w, h, keyHints(w, action))
 	} else {
-		footer = []string{"", keyHints(w, "")}
+		footer = []string{"", singleHints(w, m.action)}
 	}
 	// Reserve the footer before slicing the viewport so focus never scrolls
 	// behind the description or shortcuts.
@@ -239,17 +239,27 @@ func (m menu) View() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
+func singleHints(width int, action string) string {
+	if action == "" {
+		action = "Select"
+	}
+	full := "↑↓ " + paint("2", "Move") + "   enter " + paint("2", action) + "   esc " + paint("2", "Cancel")
+	if ansi.StringWidth(full) <= width {
+		return full
+	}
+	if compact := "↑↓  enter " + paint("2", action) + "  esc"; action != "Select" && ansi.StringWidth(compact) <= width {
+		return compact
+	}
+	return "↑↓  enter  esc"
+}
+
 func keyHints(width int, action string) string {
 	key := func(name, action string) string {
 		return name + " " + paint("2", action)
 	}
 	move, cancel := key("↑↓", "Move"), key("esc", "Cancel")
 	if action == "" {
-		full := strings.Join([]string{move, key("enter", "Select"), cancel}, "   ")
-		if ansi.StringWidth(full) <= width {
-			return full
-		}
-		return "↑↓  enter  esc"
+		return singleHints(width, "")
 	}
 	toggle, save := key("space", "Toggle"), key("enter", action)
 	full := strings.Join([]string{move, toggle, save, cancel}, "   ")

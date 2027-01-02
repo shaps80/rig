@@ -58,8 +58,23 @@ Rig remembers your choices on each machine. Run `rig install` again to change th
 | `rig doctor` | Validate the manifest, check dependencies and inspect Git identity and GitHub sign-in. |
 | `rig update` | Update Rig and managed tools. |
 | `rig update self` | Update only the Rig executable. |
-| `rig sync` | Check whether dependencies are ready for sync. |
+| `rig sync` | Sync configuration with your environment repository. |
+| `rig restore` | Restore a configuration backup on the selected machine. |
 | `rig --version` | Print the installed Rig version. |
+
+## Sync configuration
+
+Run `rig sync` and enter the GitHub repository you trust as `owner/repo`, an HTTPS URL or an SSH URL. For private repositories, sign in with `gh auth login` or configure Git access on the target machine first. Rig remembers the repository and its default branch on that machine.
+
+The repository must already contain configuration directories. Rig links directories for installed tools listed in the local manifest. The default mappings are `config/nvim`, `config/tig` and `config/zsh` to the corresponding folders under `~/.config`. Rig respects `XDG_CONFIG_HOME`. On Windows, Neovim defaults to `%LOCALAPPDATA%\nvim`. Creating symbolic links on Windows may require Developer Mode.
+
+Rig keeps the checkout under `~/.local/state/rigenv`. Edits through the links appear in Git. On the next sync, review the changed paths and choose **Commit and push** or **Skip**. Put machine-specific files and secrets in your repository’s `.gitignore` before syncing. Rig stops on staged changes, divergent history or changes outside the mapped folders. If you skip or sync fails, Rig shows the checkout path.
+
+## Restore configuration
+
+Before replacing configuration, Rig saves a local snapshot in `~/.local/state/rig/backups`. Set `XDG_STATE_HOME` to change the state root. Backups stay on the machine until you delete them.
+
+Run `rig restore`, select a date and press Enter. Restoring replaces the backed-up paths, removes paths that were absent and leaves tool versions alone. It does not create a new backup. A previously linked folder returns as ordinary files containing the saved version. Run `rig sync` to link it again.
 
 ## Version checks
 

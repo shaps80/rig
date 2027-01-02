@@ -21,7 +21,7 @@ func parseArgs(args []string) (options, error) {
 	}
 	o.command = args[0]
 	switch o.command {
-	case "install", "tools", "status", "sync", "doctor":
+	case "install", "tools", "status", "sync", "restore", "doctor":
 	case "update":
 		if len(args) > 1 && args[1] == "self" {
 			o.command = "update self"
@@ -262,11 +262,9 @@ func process(o options, host Machine) error {
 		if err := reviewInstall(host, r); err != nil {
 			return err
 		}
-	case "sync":
-		if requirements(r) > 0 {
-			line("!", "Sync blocked • run '"+paint("32", "rig install")+"' to review dependencies")
-		} else {
-			line("○", "Sync preview • no configurations changed")
+	case "sync", "restore":
+		if err := runConfig(host, o.command, r.Config); err != nil {
+			return err
 		}
 	case "update", "update self":
 		if newer && r.Live {
