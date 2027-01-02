@@ -182,9 +182,15 @@ func (r Report) updateStep(id, current string) packageStep {
 			return step
 		}
 	}
-	if tool.Provider == "omz" || strings.HasPrefix(info.Approval, "swiftly:") {
+	windows := windowsPackage(id, tool)
+	if r.OS == "windows" && windows == gitTig {
+		return step
+	}
+	if tool.Provider == "omz" || strings.HasPrefix(info.Approval, "swiftly:") || r.OS == "windows" && windows == c3Zip {
 		if tool.Provider == "omz" {
 			step.Package = omzPackage
+		} else if r.OS == "windows" && windows == c3Zip {
+			step.Package = c3Zip
 		} else {
 			step.Package = packageRef{"swiftly", id}
 		}
@@ -238,7 +244,7 @@ func (r Report) updatePlan() []packageStep {
 			plan = append(plan, step)
 			return
 		}
-		if step.Target == "" && step.Blocked == "" && v.newer() {
+		if step.Target == "" && step.Blocked == "" && v.newer() && !v.Bundled {
 			step.Blocked = "No newer package available"
 		}
 		if step.Target != "" || step.Blocked != "" {

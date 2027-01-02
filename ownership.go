@@ -110,6 +110,9 @@ func brewOwner(pkg packageRef, name, path string) bool {
 }
 
 func knownPackage(p packageRef, id, path string) bool {
+	if p == gitTig || p == c3Zip {
+		return windowsOwner(p, path)
+	}
 	switch p.Manager {
 	case "brew":
 		return brewOwner(p, binaries[id], path)
@@ -164,7 +167,7 @@ func (o ownership) message() string {
 func (o ownership) guidance() string {
 	switch o.Problem {
 	case "Installation path in use":
-		return "Check the directory before installing Oh My Zsh."
+		return "Check the installation path before continuing."
 	case "Unverified Oh My Zsh checkout":
 		return "Check the Git origin and Oh My Zsh files."
 	case "Expected the master branch":
@@ -195,7 +198,16 @@ func (r Report) owner(id string) ownership {
 		return omzOwner(checkouts()["omz"], r.Found[id])
 	}
 	if !r.Found[id] {
-		_, problem := r.resolve(id)
+		p, problem := r.resolve(id)
+		if p == c3Zip || p == gitTig {
+			path := c3Dir()
+			if p == gitTig {
+				path = tigLauncher()
+			}
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				return ownership{Problem: "Installation path in use", Path: displayPath(path)}
+			}
+		}
 		return ownership{Detail: "Not installed", Problem: problem}
 	}
 	if t.Command == "" {

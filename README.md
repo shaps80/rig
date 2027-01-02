@@ -32,6 +32,12 @@ Rig installs dependencies first and verifies each new tool before marking it as 
 
 The default environment installs Neovim through the platform package manager. Your Neovim configuration handles LazyVim, lazy.nvim and plugins.
 
+### Windows
+
+Rig installs C3 from the official x64 or ARM64 release ZIP, verifies its SHA-256 digest and adds `~/.local/share/rig/c3` to your user PATH. Open a new terminal to use `c3c`. Existing C3 installations from other sources stay unmanaged.
+
+Selecting tig also selects Git for Windows. Rig uses the bundled tig executable and creates `~/.local/bin/tig.cmd` if needed. Git updates include tig.
+
 ### Oh My Zsh
 
 On macOS and Linux, select Oh My Zsh in `rig install` to install it or adopt an existing official Git checkout. Rig checks `$ZSH` when it is an absolute path and otherwise uses `~/.oh-my-zsh`. The installer keeps your login shell and existing `.zshrc`. It creates a starter file only if one is missing.

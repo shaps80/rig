@@ -55,6 +55,18 @@ func executable(id, name string) (string, error) {
 		return exec.LookPath("fdfind")
 	}
 	if runtime.GOOS == "windows" {
+		switch id {
+		case "c3":
+			for _, path := range []string{c3Exe(), filepath.Join(home(), ".c3", "c3c.exe")} {
+				if bin, err := exec.LookPath(path); err == nil {
+					return bin, nil
+				}
+			}
+		case "tig":
+			if matchesLauncher(tigLauncher(), bundledTig()) {
+				return tigLauncher(), nil
+			}
+		}
 		return wingetExecutable(id, name)
 	}
 	return "", err
@@ -87,7 +99,7 @@ func wingetExecutable(id, name string) (string, error) {
 	case "neovim":
 		dirs = append(dirs, filepath.Join(programs, "Neovim", "bin"))
 	case "git":
-		dirs = append(dirs, filepath.Join(programs, "Git", "cmd"))
+		dirs = append(dirs, filepath.Join(programs, "Git", "cmd"), filepath.Join(local, "Programs", "Git", "cmd"))
 	}
 	for _, dir := range dirs {
 		if filepath.IsAbs(dir) {
@@ -173,6 +185,11 @@ func localVersion(id, dir string) string {
 	name, err := executable(id, binaries[id])
 	if err != nil {
 		return ""
+	}
+	if runtime.GOOS == "windows" && id == "tig" {
+		if bundle := bundledTig(); matchesLauncher(name, bundle) {
+			name = bundle
+		}
 	}
 	arg := "--version"
 	if id == "rex" {

@@ -12,6 +12,7 @@ import (
 )
 
 type ToolVersion struct {
+	Bundled   bool `json:",omitempty"`
 	Installed string
 	Latest    string `json:",omitempty"`
 	Checked   time.Time
@@ -192,7 +193,9 @@ func (r *Report) inspectTools(paths map[string]string, command string) {
 			slots <- struct{}{}
 			local := localVersion(id, paths[id])
 			v := ToolVersion{Installed: local}
-			if live {
+			if r.OS == "windows" && id == "tig" && windowsPackage(id, t) == gitTig && r.owner(id).Problem == "" {
+				v.Bundled = true
+			} else if live {
 				v = checkTool(id, local, old[id], remoteVersion)
 			}
 			if command == "doctor" && local != "" {

@@ -18,7 +18,7 @@ const installTimeout = 10 * time.Minute
 // Manifest values select a package, never an executable or shell fragment.
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+@-]*$`)
 var managers = map[string]string{"brew": "brew", "apt": "apt-get", "winget": "winget"}
-var managerNames = map[string]string{"omz": "Git", "swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
+var managerNames = map[string]string{"git": "Git for Windows", "c3zip": "C3 release", "omz": "Git", "swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
 
 func availableManagers() Selection {
 	available := Selection{}
@@ -33,6 +33,11 @@ type packageRef struct{ Manager, Name string }
 
 func (r Report) resolve(id string) (packageRef, string) {
 	t := r.Manifest.Tools[id]
+	if r.OS == "windows" {
+		if p := windowsPackage(id, t); p.Manager != "" {
+			return p, ""
+		}
+	}
 	if t.Provider == "omz" {
 		if r.OS != "darwin" && r.OS != "linux" {
 			return packageRef{}, "Unsupported package manager"
@@ -112,6 +117,14 @@ func (p packageRef) packageCommand(ctx context.Context, target string) (*exec.Cm
 
 func (s packageStep) apply(progress progressFunc) error {
 	p := s.Package
+	if runtime.GOOS == "windows" {
+		switch p {
+		case gitTig:
+			return installTig()
+		case c3Zip:
+			return installC3(s.Target, progress)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), installTimeout)
 	defer cancel()
 	var cmd *exec.Cmd

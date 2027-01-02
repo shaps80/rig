@@ -39,7 +39,7 @@ description = "Interactive Git browser"
 command = "tig"
 dependencies = ["git"]
 config = "tig"
-providers = { darwin = "brew:tig", linux = "apt:tig" }
+providers = { darwin = "brew:tig", linux = "apt:tig", windows = "git:tig" }
 
 [tools.swiftly]
 name = "Swiftly"
@@ -59,7 +59,7 @@ platforms = ["darwin", "linux"]
 name = "C3"
 description = "C3 compiler and standard library"
 command = "c3c"
-providers = { darwin = "brew:c3c" }
+providers = { darwin = "brew:c3c", windows = "c3zip:c3c" }
 
 [tools.zsh]
 name = "Zsh"

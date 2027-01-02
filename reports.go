@@ -89,6 +89,9 @@ func showToolUpdates(r Report) bool {
 		}
 		name := r.Manifest.Tools[id].Name
 		v := r.Versions[id]
+		if v.Bundled {
+			continue
+		}
 		if v.Latest == "" {
 			unknown = append(unknown, name)
 			continue
