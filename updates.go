@@ -167,7 +167,7 @@ func (r Report) updateStep(id, current string) packageStep {
 		step.Failure = info.message()
 		return step
 	}
-	if info.Approval != "" && r.approved[id] != info.Approval {
+	if info.system() || (info.Approval != "" && r.approved[id] != info.Approval) {
 		step.Blocked = "Review provider"
 		return step
 	}
@@ -200,10 +200,6 @@ func (r Report) updateStep(id, current string) packageStep {
 		return step
 	}
 	step.Package, step.Blocked = r.resolve(id)
-	if strings.HasPrefix(info.Approval, "system:") {
-		step.System = true
-		return step
-	}
 	if step.Blocked == "" {
 		step.Target, step.Blocked = step.Package.candidate(id, current)
 		if step.Blocked == "Installed version differs" || step.Blocked == "Not installed by Homebrew" {
@@ -238,7 +234,7 @@ func (r Report) updatePlan() []packageStep {
 			return
 		}
 		step := r.updateStep(id, v.Installed)
-		if step.Failure != "" || step.System {
+		if step.Failure != "" {
 			plan = append(plan, step)
 			return
 		}
@@ -258,7 +254,7 @@ func (r Report) updatePlan() []packageStep {
 func (r Report) applyUpdate(s packageStep, progress progressFunc) (Report, error) {
 	tool := r.Manifest.Tools[s.ID]
 	omz := tool.Provider == "omz"
-	if !r.Managed[s.ID] || !r.Found[s.ID] || (s.Target == "" && !s.System) || s.Blocked != "" || !tool.canUpdate(s.ID) {
+	if !r.Managed[s.ID] || !r.Found[s.ID] || s.Target == "" || s.System || s.Blocked != "" || !tool.canUpdate(s.ID) {
 		return Report{}, fmt.Errorf("tool unavailable or unmanaged")
 	}
 	dir := ""
@@ -270,7 +266,7 @@ func (r Report) applyUpdate(s packageStep, progress progressFunc) (Report, error
 	if !omz {
 		currentMatches = matchesVersion(s.ID, current, s.Target)
 	}
-	if !s.System && currentMatches && r.owner(s.ID).Problem == "" {
+	if currentMatches && r.owner(s.ID).Problem == "" {
 		return Report{Reused: true}, nil
 	}
 	if current != s.Current || r.updateStep(s.ID, current) != s {
@@ -286,12 +282,7 @@ func (r Report) applyUpdate(s packageStep, progress progressFunc) (Report, error
 		}
 		return Report{Installed: shortVersion(after)}, nil
 	}
-	if s.System {
-		path, err := executable(s.ID, binaries[s.ID])
-		if err != nil || after == "" || !knownPackage(s.Package, s.ID, path) {
-			return Report{}, fmt.Errorf("Homebrew installed but PATH still resolves to %s", path)
-		}
-	} else if !matchesVersion(s.ID, after, s.Target) {
+	if !matchesVersion(s.ID, after, s.Target) {
 		return Report{}, fmt.Errorf("could not verify %s after update", s.Target)
 	}
 	if info := r.owner(s.ID); info.Problem != "" {
@@ -313,12 +304,15 @@ func runUpdates(host Machine, r Report) error {
 	var blocked, unmanaged []string
 	needsReview := false
 	for _, s := range r.Updates {
+		if s.System {
+			s.Blocked = "Review provider"
+		}
 		if s.Blocked != "" {
 			if s.Blocked == "Review provider" {
 				needsReview = true
 			}
 			blocked = append(blocked, r.Manifest.Tools[s.ID].Name+" • "+s.Blocked)
-		} else if (s.Target != "" || s.System || s.Failure != "") && r.Managed[s.ID] {
+		} else if (s.Target != "" || s.Failure != "") && r.Managed[s.ID] {
 			steps = append(steps, s)
 		}
 	}
@@ -338,7 +332,6 @@ func runUpdates(host Machine, r Report) error {
 		for _, msg := range missing {
 			line("○", msg)
 		}
-		fmt.Println("\n  Run '" + paint("32", "rig install") + "' to review tools.")
 	}
 	if len(unmanaged) > 0 {
 		showVersions("Unmanaged updates", r, unmanaged)
@@ -350,8 +343,8 @@ func runUpdates(host Machine, r Report) error {
 			line("○", wrapped(msg, contentWidth()-2, 4))
 		}
 	}
-	if needsReview {
-		fmt.Println("\n  Run '" + paint("32", "rig tools manage") + "' to review providers.")
+	if needsReview || len(missing) > 0 {
+		fmt.Println("\n  Run '" + paint("32", "rig install") + "' to review tools.")
 	}
 	if len(steps) == 0 {
 		if len(blocked) == 0 && len(unmanaged) == 0 && len(missing) == 0 {

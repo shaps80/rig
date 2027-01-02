@@ -24,8 +24,7 @@ func parseArgs(args []string) (options, error) {
 	case "install", "status", "sync", "doctor":
 	case "tools":
 		if len(args) > 1 && args[1] == "manage" {
-			o.command = "tools manage"
-			args = args[1:]
+			return o, fmt.Errorf("use '%s' to manage tools", paint("32", "rig install"))
 		}
 	case "update":
 		if len(args) > 1 && args[1] == "self" {
@@ -112,7 +111,7 @@ func toolState(r Report, id string, required map[string][]string) (string, strin
 		}
 		return "✓", "Installed"
 	}
-	if len(required[id]) > 0 || r.Managed[id] {
+	if len(required[id]) > 0 || r.Managed[id] || r.Applied && r.Selected[id] {
 		return "!", "Missing"
 	}
 	if _, ok := r.Selected[id]; !ok {
@@ -131,22 +130,28 @@ func toolCount(n int, label string) string {
 	return fmt.Sprintf("%d %s %s", n, noun, label)
 }
 
-func showReport(r Report, environment func(Report) bool) {
+type reportActions struct{ install, update bool }
+
+func showReport(r Report, environment func(Report) reportActions) {
 	showRig(r)
 	fmt.Println("\n  " + paint("1", "Environment"))
-	if environment(r) || r.Release.newer(r.Version) {
+	actions := environment(r)
+	if actions.install {
+		fmt.Println("\n  Run '" + paint("32", "rig install") + "' to review tools.")
+	}
+	if actions.update || r.Release.newer(r.Version) {
 		fmt.Println("\n  Run '" + paint("32", "rig update") + "' to review changes.")
 	}
 }
 
-func showDiagnostics(r Report) bool {
+func showDiagnostics(r Report) reportActions {
 	line("✓", "Manifest and dependency graph valid")
 	missing := requirements(r)
 	showAccounts(r)
-	return missing > 0
+	return reportActions{install: missing > 0}
 }
 
-func showEnvironment(r Report) bool {
+func showEnvironment(r Report) reportActions {
 	required := r.Manifest.reasons(r.active())
 	counts := make(map[string]int)
 	var added []string
@@ -173,7 +178,7 @@ func showEnvironment(r Report) bool {
 	for _, name := range added {
 		line("○", "New • "+name)
 	}
-	return showToolUpdates(r) || missing+len(added) > 0
+	return reportActions{update: showToolUpdates(r), install: missing+len(added) > 0}
 }
 
 func missingRequirements(r Report, required map[string][]string) int {
@@ -184,6 +189,9 @@ func missingRequirements(r Report, required map[string][]string) int {
 			count++
 		} else if r.Managed[id] && !r.Found[id] {
 			line("!", "Missing "+r.Manifest.Tools[id].Name+" • managed")
+			count++
+		} else if r.Applied && r.Selected[id] && !r.Found[id] {
+			line("!", "Missing "+r.Manifest.Tools[id].Name)
 			count++
 		}
 	}
@@ -203,25 +211,14 @@ func requirements(r Report) int {
 	return count
 }
 func reviewInstall(host Machine, r Report) error {
-	if interactive {
-		selection, ok, err := pickTools(r, installChoices)
-		if !ok {
-			return err
-		}
-		r.Selected = selection
-	} else {
-		fmt.Println()
-		showTools(r)
-		return nil
-	}
-	for id := range r.Manifest.Tools {
-		if _, ok := r.Selected[id]; !ok {
-			r.Selected[id] = false
-		}
-	}
-	if _, err := host.query(Request{Command: "install", Save: r.Selected}); err != nil {
+	selection, ok, err := pickTools(r)
+	if !ok {
 		return err
 	}
+	if _, err = host.query(Request{Command: "install", Ownership: selection, Reviewed: r.Providers}); err != nil {
+		return err
+	}
+	r.Selected = selection
 	return runInstalls(host, r)
 }
 func process(o options, host Machine) error {
@@ -248,9 +245,7 @@ func process(o options, host Machine) error {
 		return err
 	}
 	machineHeader(os.Stdout, host, r)
-	if o.command != "tools manage" {
-		fmt.Println()
-	}
+	fmt.Println()
 	newer := r.Release.newer(r.Version)
 	switch o.command {
 	case "status":
@@ -261,23 +256,8 @@ func process(o options, host Machine) error {
 		return nil
 	case "tools":
 		showTools(r)
-	case "tools manage":
-		if r.Managed == nil || (!host.local() && !r.ProviderChecks) {
-			return fmt.Errorf("run 'rig update self' on this machine to enable tool management")
-		}
-		if !interactive {
-			return fmt.Errorf("tool management requires an interactive terminal")
-		}
-		ownership, ok, err := pickTools(r, manageChoices)
-		if !ok {
-			return err
-		}
-		if _, err = host.query(Request{Command: o.command, Ownership: ownership, Reviewed: r.Providers}); err != nil {
-			return err
-		}
-		line("✓", "Saved")
 	case "install":
-		if r.Managers == nil {
+		if r.Managers == nil || r.Providers == nil {
 			line("!", "Tool installation unavailable")
 			fmt.Println("\n  Run '" + paint("32", "rig update self") + "' on this machine.")
 			return errReported
@@ -288,7 +268,7 @@ func process(o options, host Machine) error {
 		}
 	case "sync":
 		if requirements(r) > 0 {
-			line("!", "Sync blocked • run '"+paint("32", "rig update")+"' to review dependencies")
+			line("!", "Sync blocked • run '"+paint("32", "rig install")+"' to review dependencies")
 		} else {
 			line("○", "Sync preview • no configurations changed")
 		}

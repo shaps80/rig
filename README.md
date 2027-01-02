@@ -24,41 +24,36 @@ Run `rig` for an overview and a live update check, or start by choosing your too
 rig install
 ```
 
-Choose a machine, then use ↑/↓ to move and Space to toggle tools. Press Enter to save your choices and install missing packages, or Esc to cancel. Highlight a dimmed checkbox to see which tools require it.
+Choose a machine, then use ↑/↓ to move and Space to toggle tools. Press Enter to apply your choices or Esc to cancel. Rig installs missing tools and takes over updates for selected installations it recognises. Unchecking a tool stops management and leaves it installed. Highlight a dimmed checkbox to see which tools require it.
 
-Rig uses the target machine’s package manager. Install Homebrew on macOS, WinGet on Windows or APT on Debian and Ubuntu. APT needs administrator access through root or non-interactive sudo. Rig skips tools without a configured package or available package manager.
+Rig uses the target machine’s package manager. Install Homebrew on macOS, WinGet on Windows or APT on Debian and Ubuntu. APT needs administrator access through root or non-interactive sudo. Tools without an available provider start unchecked.
 
-Rig installs dependencies first and verifies each new tool before marking it as managed. Existing tools keep their current management settings. If an install fails, dependent tools are skipped and unrelated installs continue. Run `rig install` again to retry missing tools.
+Rig installs dependencies first and verifies each new tool before marking it as managed. If an install fails, dependent tools are skipped and unrelated installs continue. Run `rig install` again to retry missing tools.
 
 The default environment installs Neovim through the platform package manager. Your Neovim configuration handles LazyVim, lazy.nvim and plugins.
 
 ### Oh My Zsh
 
-On macOS and Linux, select Oh My Zsh in `rig install` for a fresh installation or in `rig tools manage` to adopt an existing official Git checkout. Rig checks `$ZSH` when it is an absolute path and otherwise uses `~/.oh-my-zsh`. The installer keeps your login shell and existing `.zshrc`. It creates a starter file only if one is missing.
+On macOS and Linux, select Oh My Zsh in `rig install` to install it or adopt an existing official Git checkout. Rig checks `$ZSH` when it is an absolute path and otherwise uses `~/.oh-my-zsh`. The installer keeps your login shell and existing `.zshrc`. It creates a starter file only if one is missing.
 
 `rig update` fast-forwards the official `master` branch. Tracked edits, diverging history and conflicting local files stop the update. Your Git remote and custom themes stay in place.
 
-### Manage existing tools
-
-```sh
-rig tools manage
-```
+### Manage tools
 
 Check a tool to select its entire dependency tree. A dimmed checkmark means the tool is required. Deselect every parent that needs it before toggling it independently. Unlocked tools stay checked until you deselect them.
 
-Highlight a tool to check its provider. A `[!]` marks a selection Rig cannot manage. Press Enter to jump to the first issue. Clear those choices before saving, or press Esc to cancel. On macOS, choosing Homebrew for system Git or Zsh leaves Apple’s copy in place. Rig uses Swiftly for toolchains already selected through Swiftly.
+Highlight a tool to check its provider. A `[!]` marks a selection Rig cannot manage. Press Enter to jump to the first issue. Clear those choices before applying, or press Esc to cancel. On macOS, choosing Homebrew for system Git or Zsh leaves Apple’s copy in place. Rig uses Swiftly for toolchains already selected through Swiftly.
 
 `rig update` applies managed updates immediately, including when output is redirected. Use `rig status` to check releases first. The package manager’s available version can lag behind upstream. Package managers may also update dependencies.
 
 If Rig cannot identify a provider, it reports the executable path and leaves that installation untouched. Unrelated updates continue. After removing an unmanaged copy yourself, run `rig install` to install the configured package.
 
-Installation choices and management preferences are saved separately on each machine. Changing management preferences leaves installed software unchanged. Use `rig tools` to see which tools are installed and which Rig manages.
+Rig remembers your choices on each machine. Run `rig install` again to change them. Use `rig tools` to see which tools are installed and which Rig manages.
 
 | Command | Description |
 | --- | --- |
-| `rig install` | Install selected tools on one machine. Install Rig there if needed. |
+| `rig install` | Install and manage tools on one machine. Install Rig there if needed. |
 | `rig tools` | Show installed versions, management status and tool descriptions. |
-| `rig tools manage` | Choose which tools Rig manages. |
 | `rig status` | Check for Rig and tool updates, new tools and missing dependencies. |
 | `rig doctor` | Validate the manifest, check dependencies and inspect Git identity and GitHub sign-in. |
 | `rig update` | Update Rig and managed tools. |

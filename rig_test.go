@@ -14,12 +14,12 @@ import (
 )
 
 func TestCommands(t *testing.T) {
-	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"tools", "manage", "all"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "office"}} {
+	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "office"}} {
 		if _, err := parseArgs(args); err != nil {
 			t.Error(args, err)
 		}
 	}
-	for _, args := range [][]string{{"install", "all"}, {"install", "--dryrun"}, {"install", "--non-interactive"}, {"status", "--refresh"}, {"wrong"}, {"sync", "one", "two"}} {
+	for _, args := range [][]string{{"install", "all"}, {"tools", "manage"}, {"install", "--dryrun"}, {"install", "--non-interactive"}, {"status", "--refresh"}, {"wrong"}, {"sync", "one", "two"}} {
 		if _, err := parseArgs(args); err == nil {
 			t.Error("accepted", args)
 		}
@@ -126,17 +126,16 @@ func TestRelease(t *testing.T) {
 func TestMenuLocksAndStandaloneChoices(t *testing.T) {
 	m, _ := parse(example)
 	r := Report{Manifest: m, OS: "darwin", Selected: Selection{"omz": true}}
-	ui := newPicker(r, installChoices)
+	ui := newPicker(r)
 	ui.rows = []row{{id: "zsh"}, {id: "omz"}}
 	space := tea.KeyMsg{Type: tea.KeySpace}
 	ui.Update(space)
-	if ui.choices["zsh"] {
-		t.Fatal("toggled a required tool")
+	if !ui.choices["zsh"] {
+		t.Fatal("unlocked required dependency")
 	}
 	ui.index = 1
 	ui.Update(space)
 	ui.index = 0
-	ui.Update(space)
 	if !ui.choices["zsh"] || ui.choices["omz"] {
 		t.Fatal("expected standalone Zsh")
 	}
@@ -213,12 +212,10 @@ func TestStandaloneNeovim(t *testing.T) {
 		if len(steps) != 1 || steps[0].ID != "neovim" || steps[0].Blocked != "" {
 			t.Fatal(steps)
 		}
-		for _, mode := range []pickerMode{manageChoices, installChoices} {
-			p := newPicker(r, mode)
-			for _, item := range p.rows {
-				if item.id == "rex" || item.id == "lazy" || item.id == "lazyvim" || item.id == "neovim" && (item.branch != "" || p.evaluate(p.choices)[item.id].locked) {
-					t.Fatal(item)
-				}
+		p := newPicker(r)
+		for _, item := range p.rows {
+			if item.id == "rex" || item.id == "lazy" || item.id == "lazyvim" || item.id == "neovim" && (item.branch != "" || p.evaluate(p.choices)[item.id].locked) {
+				t.Fatal(item)
 			}
 		}
 	}

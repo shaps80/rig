@@ -51,7 +51,7 @@ func TestProviderAndLauncher(t *testing.T) {
 	if !strings.Contains(r.Providers["c3"].Path, "~/local/c3c") {
 		t.Fatal(r.Providers)
 	}
-	p := newPicker(r, manageChoices)
+	p := newPicker(r)
 	if !strings.Contains(p.evaluate(p.choices)["c3"].warning, "~/local/c3c") {
 		t.Fatal("missing executable path")
 	}

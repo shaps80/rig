@@ -17,7 +17,7 @@ type packageStep struct {
 }
 
 // Walk through installed parents as well: they may have missing dependencies.
-// Only missing tools become steps. Shared dependencies appear exactly once.
+// Install missing tools and approved replacements for system commands. Shared dependencies appear exactly once.
 func installationPlan(r Report) []packageStep {
 	var steps []packageStep
 	seen := Selection{}
@@ -38,7 +38,8 @@ func installationPlan(r Report) []packageStep {
 				step.Blocked = "Needs " + r.Manifest.Tools[dep].Name
 			}
 		}
-		if !r.Found[id] {
+		step.System = r.Providers[id].system()
+		if !r.Found[id] || step.System {
 			if step.Blocked == "" {
 				step.Package, step.Blocked = r.resolve(id)
 			}
@@ -84,7 +85,7 @@ func executePlan(m Manifest, steps []packageStep, run func(packageStep) error, c
 func runInstalls(host Machine, r Report) error {
 	steps := installationPlan(r)
 	if len(steps) == 0 {
-		line("✓", "No tools to install")
+		line("✓", "Applied")
 		return nil
 	}
 	return runSteps(host, r, steps, false)

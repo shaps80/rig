@@ -12,7 +12,8 @@ import (
 // Keep the provider decision with the checkboxes so a cancelled or failed
 // save cannot authorise a different installation.
 type management struct {
-	Choices  Selection
+	Choices  Selection // Verified, managed installations.
+	Selected Selection `json:",omitempty"` // Last applied choices, including pending installs.
 	Approved map[string]string
 }
 
@@ -33,6 +34,12 @@ func (m Manifest) management() (management, error) {
 	}
 	if s.Choices == nil {
 		return s, fmt.Errorf("invalid management preferences")
+	}
+	for id := range s.Selected {
+		if _, ok := m.Tools[id]; !ok || !m.supported(id, runtime.GOOS) {
+			delete(s.Selected, id)
+			delete(s.Approved, id)
+		}
 	}
 	for id := range s.Choices {
 		if _, ok := m.Tools[id]; !ok || !m.supported(id, runtime.GOOS) {
@@ -145,6 +152,8 @@ func displayPath(path string) string {
 	return path
 }
 
+func (o ownership) system() bool { return strings.HasPrefix(o.Approval, "system:") }
+
 func (o ownership) message() string {
 	if o.Path != "" {
 		return o.Problem + " • " + o.Path
@@ -166,7 +175,7 @@ func (o ownership) guidance() string {
 		if strings.HasPrefix(o.Path, "/usr/bin/") || strings.HasPrefix(o.Path, "/bin/") {
 			return "Keep the system copy and check your PATH."
 		}
-		return "Uninstall the current version, then re-run '" + paint("32", "rig tools manage") + "'."
+		return "Uninstall the current version, then re-run '" + paint("32", "rig install") + "'."
 	case "No package configured", "No package", "Unsupported package manager":
 		return "Choose a supported provider in rig.toml."
 	case "Outside Swiftly":
@@ -237,7 +246,10 @@ func (r Report) ownershipInfo() map[string]ownership {
 
 func (r Report) saveOwnership(choices Selection, shown map[string]ownership) error {
 	r.Manifest.includeRequired(choices)
-	s := management{Choices: choices, Approved: map[string]string{}}
+	s := management{Choices: Selection{}, Selected: Selection{}, Approved: map[string]string{}}
+	for id := range r.Manifest.Tools {
+		s.Selected[id] = choices[id]
+	}
 	for id, on := range choices {
 		if _, ok := r.Manifest.Tools[id]; !ok {
 			delete(choices, id)
@@ -253,13 +265,15 @@ func (r Report) saveOwnership(choices Selection, shown map[string]ownership) err
 		if info.Problem != "" {
 			return fmt.Errorf("Rig cannot manage %s • %s", r.Manifest.Tools[id].Name, info.message())
 		}
-		if shown != nil {
-			if info != shown[id] {
-				return fmt.Errorf("%s changed, review again", r.Manifest.Tools[id].Name)
-			}
-			if info.Approval != "" {
-				s.Approved[id] = info.Approval
-			}
+		// Only adopt existing tools. Install steps record ownership after verification.
+		if r.Found[id] && !info.system() {
+			s.Choices[id] = true
+		}
+		if reviewed, ok := shown[id]; !ok || info != reviewed {
+			return fmt.Errorf("%s changed, review again", r.Manifest.Tools[id].Name)
+		}
+		if info.Approval != "" {
+			s.Approved[id] = info.Approval
 		}
 	}
 	return r.Manifest.saveManagement(s)

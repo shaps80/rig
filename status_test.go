@@ -50,7 +50,7 @@ func TestEnvironmentStatus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got != changes {
+		if got.install != changes || got.update {
 			t.Fatalf("unexpected review state %v: %s", got, b)
 		}
 		for _, s := range want {
@@ -97,5 +97,15 @@ func TestToolUpdateHint(t *testing.T) {
 	out := renderOutput(t, func() { showReport(r, showEnvironment) })
 	if strings.Count(out, hint) != 1 {
 		t.Fatal(out)
+	}
+}
+
+func TestMissingInstallHint(t *testing.T) {
+	r := Report{OS: "darwin", Applied: true, Manifest: Manifest{Tools: map[string]Tool{"gh": {Name: "GitHub CLI"}}}, Selected: Selection{"gh": true}}
+	for _, show := range []func(Report) reportActions{showEnvironment, showDiagnostics} {
+		out := renderOutput(t, func() { showReport(r, show) })
+		if !strings.Contains(out, "Missing GitHub CLI") || !strings.Contains(out, "Run 'rig install'") || strings.Contains(out, "Run 'rig update'") {
+			t.Fatal(out)
+		}
 	}
 }

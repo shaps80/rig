@@ -26,7 +26,7 @@ func TestPickerTree(t *testing.T) {
 	for id := range r.Selected {
 		r.Selected[id] = r.Manifest.supported(id, r.OS)
 	}
-	p := newPicker(r, installChoices)
+	p := newPicker(r)
 	counts := map[string]int{}
 	for _, row := range p.rows {
 		counts[row.id]++
@@ -65,16 +65,16 @@ func TestExistingDependencyOwnership(t *testing.T) {
 	for id := range r.Manifest.Tools {
 		r.Found[id] = id != "fd" && id != "rg"
 	}
-	p := newPicker(r, installChoices)
+	p := newPicker(r)
 	p.height = 40
-	if len(p.rows) != 2 || p.rows[0].id != "fd" || p.rows[1].id != "rg" {
-		t.Fatal(p.rows)
+	if !p.choices["fd"] || !p.choices["rg"] || p.choices["git"] || p.choices["tig"] {
+		t.Fatal(p.choices)
 	}
-	if v := ansi.Strip(p.View()); !strings.Contains(v, "Installed") || !strings.Contains(v, "Unsupported") || strings.Count(v, "Neovim") != 1 || strings.Contains(v, "Shared dependencies") {
+	if v := ansi.Strip(p.View()); !strings.Contains(v, "Unsupported") || !strings.Contains(v, "enter Apply") || strings.Count(v, "Neovim") != 1 {
 		t.Fatal(v)
 	}
 	r.Managed["tig"] = true
-	p = newPicker(r, manageChoices)
+	p = newPicker(r)
 	for i, item := range p.rows {
 		if item.id == "git" {
 			p.index = i
@@ -101,62 +101,43 @@ func TestExistingDependencyOwnership(t *testing.T) {
 }
 
 func TestPickerViewport(t *testing.T) {
-	for _, mode := range []pickerMode{installChoices, manageChoices} {
-		p := newPicker(windowsReport(t), mode)
-		for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 40}, {Width: 32, Height: 12}, {Width: 22, Height: 8}, {Width: 64, Height: 15}} {
-			model, _ := p.Update(size)
-			p = model.(menu)
-			footer := -1
-			for i := range p.rows {
-				p.index = i
-				v := ansi.Strip(p.View())
-				if !strings.Contains(v, "❯") || !strings.Contains(v, "enter") {
-					t.Fatal(v)
+	p := newPicker(windowsReport(t))
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 40}, {Width: 32, Height: 12}, {Width: 22, Height: 8}, {Width: 64, Height: 15}} {
+		model, _ := p.Update(size)
+		p = model.(menu)
+		footer := -1
+		for i := range p.rows {
+			p.index = i
+			v := ansi.Strip(p.View())
+			if !strings.Contains(v, "❯") || !strings.Contains(v, "enter") {
+				t.Fatal(v)
+			}
+			lines := strings.Split(v, "\n")
+			if len(lines) > size.Height {
+				t.Fatal(v)
+			}
+			for j, l := range lines {
+				if ansi.StringWidth(l) >= size.Width {
+					t.Fatal(l)
 				}
-				lines := strings.Split(v, "\n")
-				if len(lines) > size.Height {
-					t.Fatal(v)
-				}
-				for j, l := range lines {
-					if ansi.StringWidth(l) >= size.Width {
-						t.Fatal(l)
+				if strings.Contains(l, "enter") {
+					if footer != -1 && footer != j {
+						t.Fatal("footer moved")
 					}
-					if strings.Contains(l, "enter") {
-						if footer != -1 && footer != j {
-							t.Fatal("footer moved")
-						}
-						footer = j
-					}
+					footer = j
 				}
 			}
 		}
 	}
-
 }
-func TestManagedState(t *testing.T) {
+
+func TestInstallReviewRequired(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("RIG_NO_UPDATE_CHECK", "1")
-	if _, err := inspect(Request{Save: Selection{"git": true}}); err != nil {
-		t.Fatal(err)
-	}
-	for _, owned := range []bool{false, true, false} {
-		r, err := inspect(Request{Command: "tools manage"})
-		if err != nil || r.Managed == nil || r.Managed["git"] != owned || !r.Selected["git"] {
-			t.Fatal(r.Managed, r.Selected, err)
+	for _, q := range []Request{{Command: "install", Ownership: Selection{"git": true}}, {Command: "install", Save: Selection{"git": true}}, {Command: "tools", Ownership: Selection{}}} {
+		if _, err := inspect(q); err == nil {
+			t.Fatal("accepted unreviewed request", q)
 		}
-		q := Request{Command: "tools manage", Ownership: Selection{"git": !owned}}
-		var decoded Request
-		if err = decode(encode(q), &decoded); err != nil {
-			t.Fatal(err)
-		}
-		if _, err = inspect(decoded); err != nil {
-			t.Fatal(err)
-		}
-	}
-	o, err := parseArgs([]string{"tools", "manage", "all"})
-	if err != nil || o.command != "tools manage" || o.target != "all" {
-		t.Fatal(o, err)
 	}
 }
 
@@ -166,7 +147,7 @@ func TestManageTree(t *testing.T) {
 	for id := range r.Manifest.Tools {
 		r.Found[id] = true
 	}
-	p := newPicker(r, manageChoices)
+	p := newPicker(r)
 	toggle := func(id string) {
 		t.Helper()
 		for i, item := range p.rows {
@@ -242,10 +223,10 @@ func TestKeyHints(t *testing.T) {
 		{80, "", "↑↓ Move   enter Select   esc Cancel"},
 		{20, "", "↑↓  enter  esc"},
 		{80, "Install", "↑↓ Move   space Toggle   enter Install   esc Cancel"},
-		{80, "Save", "↑↓ Move   space Toggle   enter Save   esc Cancel"},
+		{80, "Apply", "↑↓ Move   space Toggle   enter Apply   esc Cancel"},
 		{36, "Review", "↑↓  space Toggle  enter Review  esc"},
-		{36, "Save", "↑↓  space Toggle  enter Save  esc"},
-		{19, "Save", "↑↓ space enter esc"},
+		{36, "Apply", "↑↓  space Toggle  enter Apply  esc"},
+		{19, "Apply", "↑↓ space enter esc"},
 	} {
 		colors = false
 		if got := keyHints(tc.width, tc.action); got != tc.want {
@@ -253,7 +234,7 @@ func TestKeyHints(t *testing.T) {
 		}
 		colors = true
 		want := tc.want
-		for _, action := range []string{"Move", "Select", "Toggle", "Save", "Review", "Install", "Cancel"} {
+		for _, action := range []string{"Move", "Select", "Toggle", "Apply", "Review", "Install", "Cancel"} {
 			want = strings.ReplaceAll(want, action, "\x1b[2m"+action+"\x1b[0m")
 		}
 		if got := keyHints(tc.width, tc.action); got != want {
@@ -309,7 +290,7 @@ func TestManageInvalidChoice(t *testing.T) {
 	r := windowsReport(t)
 	r.Found["c3"] = true
 	r.Providers = map[string]ownership{"c3": {Problem: "Unknown provider", Path: "~/.local/bin/c3c"}}
-	p := newPicker(r, manageChoices)
+	p := newPicker(r)
 	key := func(k tea.KeyType) { next, _ := p.Update(tea.KeyMsg{Type: k}); p = next.(menu) }
 	for i, row := range p.rows {
 		if row.id == "c3" {
@@ -328,14 +309,14 @@ func TestManageInvalidChoice(t *testing.T) {
 			t.Fatal(p.View())
 		}
 		if width == 90 {
-			want := paint("2", "C3 compiler and standard library") + "\n  " + paint("2", "Unknown provider • ~/.local/bin/c3c") + "\n\n  Uninstall the current version, then re-run '" + paint("32", "rig tools manage") + "'."
+			want := paint("2", "C3 compiler and standard library") + "\n  " + paint("2", "Unknown provider • ~/.local/bin/c3c") + "\n\n  Uninstall the current version, then re-run '" + paint("32", "rig install") + "'."
 			if !strings.Contains(p.View(), want) {
 				t.Fatal(p.View())
 			}
 		}
 		key(tea.KeyDown)
 		if !strings.Contains(p.View(), "enter "+paint("2", "Review")) {
-			t.Fatal("Save enabled on another row")
+			t.Fatal("Apply enabled on another row")
 		}
 		key(tea.KeyEnter)
 		if p.accepted || p.rows[p.index].id != "c3" || r.Managed["c3"] {
@@ -343,13 +324,13 @@ func TestManageInvalidChoice(t *testing.T) {
 		}
 		colors = false
 		view = p.View()
-		if !strings.Contains(view, "[!] C3") || !strings.Contains(view, "Unknown provider • ~/.local/bin/c3c") || !strings.Contains(strings.Join(strings.Fields(view), " "), "Uninstall the current version, then re-run 'rig tools manage'.") || !strings.Contains(view, "enter Review") || strings.Contains(view, "[✓] C3") {
+		if !strings.Contains(view, "[!] C3") || !strings.Contains(view, "Unknown provider • ~/.local/bin/c3c") || !strings.Contains(strings.Join(strings.Fields(view), " "), "Uninstall the current version, then re-run 'rig install'.") || !strings.Contains(view, "enter Review") || strings.Contains(view, "[✓] C3") {
 			t.Fatal(view)
 		}
 		key(tea.KeySpace)
 		colors = true
-		if !strings.Contains(p.View(), "enter "+paint("2", "Save")) {
-			t.Fatal("Save did not re-enable")
+		if !strings.Contains(p.View(), "enter "+paint("2", "Apply")) {
+			t.Fatal("Apply did not re-enable")
 		}
 	}
 	key(tea.KeyEnter)
@@ -362,61 +343,10 @@ func TestInvalidRequiredTool(t *testing.T) {
 	r := windowsReport(t)
 	r.Providers = map[string]ownership{"git": {Problem: "Unknown provider", Path: "~/bin/git"}}
 	r.Managed["tig"] = true
-	p := newPicker(r, manageChoices)
+	p := newPicker(r)
 	next, _ := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	p = next.(menu)
 	if p.accepted || p.rows[p.index].id != "git" || !strings.Contains(ansi.Strip(p.View()), "Required by tig.") {
 		t.Fatal(p.View())
-	}
-}
-
-func TestPendingManagementHint(t *testing.T) {
-	old := colors
-	defer func() { colors = old }()
-	r := windowsReport(t)
-	r.Providers = map[string]ownership{"gh": {Detail: "WinGet"}, "c3": {Problem: "Unknown provider", Path: "~/bin/c3c"}}
-	for _, width := range []int{39, 90} {
-		colors = true
-		p := newPicker(r, manageChoices)
-		p.width = width
-		selectRow := func(id string) {
-			for i, v := range p.rows {
-				if v.id == id {
-					p.index = i
-					return
-				}
-			}
-			t.Fatal(id)
-		}
-		toggle := func() { p.Update(tea.KeyMsg{Type: tea.KeySpace}) }
-		check := func(want bool) {
-			t.Helper()
-			if v := p.View(); strings.Contains(v, "Run '"+paint("32", "rig update")+"' to apply.") != want {
-				t.Fatal(v)
-			}
-		}
-		selectRow("gh")
-		check(false)
-		toggle()
-		check(true)
-		selectRow("c3")
-		check(true)
-		toggle()
-		check(false)
-		if !strings.Contains(p.View(), "Uninstall") {
-			t.Fatal(p.View())
-		}
-		toggle()
-		selectRow("gh")
-		check(true)
-		toggle()
-		check(false)
-		r.Managed["gh"] = true
-		p = newPicker(r, manageChoices)
-		p.width = width
-		selectRow("gh")
-		toggle()
-		check(true)
-		delete(r.Managed, "gh")
 	}
 }

@@ -99,7 +99,11 @@ providers={darwin="brew:gh",linux="brew:gh"}`), 0600); err != nil {
 	if _, err := call(s); err == nil {
 		t.Fatal("unmanaged upgrade")
 	}
-	if _, err := inspect(Request{Command: "tools manage", Ownership: Selection{"gh": true}}); err != nil {
+	review, err := inspect(Request{Command: "install"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inspect(Request{Command: "install", Reviewed: review.Providers, Ownership: Selection{"gh": true}}); err != nil {
 		t.Fatal(err)
 	}
 	r, err := inspect(Request{Command: "install"})

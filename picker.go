@@ -1,9 +1,6 @@
 package main
 
-import (
-	"maps"
-	"strings"
-)
+import "strings"
 
 // Dependency rows follow the manifest, independently of the current choices.
 // Hide redundant direct edges, e.g. A -> C when A -> B -> C already exists.
@@ -87,89 +84,47 @@ func listNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-type pickerMode int
-
-const (
-	installChoices pickerMode = iota
-	manageChoices
-)
-
-func newPicker(r Report, mode pickerMode) menu {
-	manage := mode == manageChoices
-	visible := Selection{}
-	var installed, unsupported, managed []string
-	title := "Select tools"
-	choices := maps.Clone(r.Selected)
-	if manage {
-		title = "Manage tools"
-		choices = maps.Clone(r.Managed)
-	}
-	if choices == nil {
-		choices = Selection{}
-	}
+func newPicker(r Report) menu {
+	visible, choices := Selection{}, Selection{}
+	var unsupported []string
 	for _, id := range r.Manifest.ids() {
-		name := r.Manifest.Tools[id].Name
-		switch {
-		case !r.Manifest.supported(id, r.OS):
-			unsupported = append(unsupported, name)
-		case !manage && r.Found[id]:
-			if r.Managed[id] {
-				managed = append(managed, name)
-			} else {
-				installed = append(installed, name)
-			}
-		default:
-			visible[id] = true
+		if !r.Manifest.supported(id, r.OS) {
+			unsupported = append(unsupported, r.Manifest.Tools[id].Name)
+			continue
 		}
+		visible[id] = true
+		// Reuse existing installations unless explicitly managed. Keep missing
+		// selections for retries, skipping unavailable defaults on fresh machines.
+		available := !r.Found[id] && r.Providers[id].Problem == ""
+		choices[id] = r.Managed[id] || (r.Selected[id] && (r.Applied || available))
 	}
 	ui := menu{
-		rows:      toolRows(r.Manifest, visible, title),
-		summaries: []summary{{"Installed", installed}, {"Managed", managed}, {"Unsupported", unsupported}},
+		rows:      toolRows(r.Manifest, visible, "Manage tools"),
+		summaries: []summary{{"Unsupported", unsupported}},
 		choices:   choices,
+		action:    "Apply",
 	}
-	if mode == installChoices {
-		ui.action = "Install"
-	} else {
-		ui.action = "Save"
-	}
-	if manage {
-		for i, item := range ui.rows {
-			info := r.Providers[item.id]
-			if strings.HasPrefix(info.Approval, "system:") {
-				ui.rows[i].label += paint("2", "  System → Homebrew")
-			}
+	for i, item := range ui.rows {
+		info := r.Providers[item.id]
+		if info.system() {
+			ui.rows[i].label += paint("2", "  System → Homebrew")
 		}
-		// Older preferences could exclude installed dependencies. Complete
-		// the draft without changing saved ownership until the user confirms.
-		r.Manifest.includeRequired(choices)
-		ui.onSelect = func(s Selection, _ string) { r.Manifest.includeRequired(s) }
 	}
+	// Older preferences could exclude installed dependencies. Complete
+	// the draft without changing saved ownership until the user confirms.
+	r.Manifest.includeRequired(choices)
+	ui.onSelect = func(s Selection, _ string) { r.Manifest.includeRequired(s) }
 	ui.evaluate = func(s Selection) map[string]itemState {
 		reasons := r.Manifest.reasons(s)
 		states := map[string]itemState{}
-		changed := false
 		for id := range visible {
-			tool := r.Manifest.Tools[id]
-			state := itemState{detail: tool.Description, reserveWarnings: manage}
-			if mode == installChoices && r.Managers != nil {
-				ref, problem := r.resolve(id)
-				state.description = tool.Description
-				if problem != "" {
-					state.detail = problem
-				} else {
-					state.detail = managerNames[ref.Manager] + " • " + ref.Name
-				}
-			}
-			if manage {
-				state.description = state.detail
-				changed = changed || s[id] != r.Managed[id]
-			}
+			state := itemState{description: r.Manifest.Tools[id].Description, reserveWarnings: true}
 			parents := reasons[id]
 			switch {
 			case len(parents) > 0:
 				state.locked = true
 				state.detail = "Required by " + listNames(parents) + "."
-			case manage:
+			default:
 				availability := "Not installed"
 				if r.Found[id] {
 					availability = "Installed"
@@ -180,7 +135,7 @@ func newPicker(r Report, mode pickerMode) menu {
 				}
 				state.detail = availability + " • " + ownership
 			}
-			if info, ok := r.Providers[id]; manage && ok {
+			if info, ok := r.Providers[id]; ok {
 				if info.Problem != "" {
 					state.warning = info.message()
 					state.invalid = s[id]
@@ -189,6 +144,12 @@ func newPicker(r Report, mode pickerMode) menu {
 					}
 					if !state.locked {
 						state.detail = ""
+					}
+				} else if !r.Found[id] && !state.locked {
+					state.detail = "Not installed"
+					if s[id] {
+						ref, _ := r.resolve(id)
+						state.detail = "Install • " + managerNames[ref.Manager]
 					}
 				} else if state.locked {
 					state.detail = info.Detail + " • " + state.detail
@@ -200,20 +161,13 @@ func newPicker(r Report, mode pickerMode) menu {
 			}
 			states[id] = state
 		}
-		if changed && ui.firstInvalid(states) < 0 {
-			hint := "Run '" + paint("32", "rig update") + "' to apply."
-			for id, state := range states {
-				state.guidance = hint
-				states[id] = state
-			}
-		}
 		return states
 	}
 	return ui
 }
 
-func pickTools(r Report, mode pickerMode) (Selection, bool, error) {
-	picker := newPicker(r, mode)
+func pickTools(r Report) (Selection, bool, error) {
+	picker := newPicker(r)
 	if len(picker.rows) == 0 {
 		picker.printSummaries()
 		return nil, false, nil

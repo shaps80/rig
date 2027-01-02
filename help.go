@@ -6,9 +6,8 @@ import (
 )
 
 var commands = []struct{ name, description string }{
-	{"install", "Install missing tools on one machine."},
+	{"install", "Install tools and choose which ones Rig manages."},
 	{"tools", "List tools, installed versions and management status."},
-	{"tools manage", "Choose which tools Rig manages."},
 	{"status", "Check for Rig and tool updates and missing dependencies."},
 	{"update", "Update Rig and managed tools."},
 	{"update self", "Update only Rig."},

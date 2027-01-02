@@ -213,15 +213,6 @@ func (m Manifest) choices() (Selection, error) {
 	return s, nil
 }
 
-func (m Manifest) saveChoices(choices Selection, kind string) error {
-	for id, enabled := range choices {
-		if _, ok := m.Tools[id]; ok && enabled && !m.supported(id, runtime.GOOS) {
-			return fmt.Errorf("unsupported: %s", id)
-		}
-	}
-	return saveJSON(m.Name+"-"+kind+".json", choices)
-}
-
 func (r Report) active() Selection {
 	active := Selection{}
 	for id, selected := range r.Selected {

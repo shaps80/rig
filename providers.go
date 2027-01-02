@@ -151,7 +151,13 @@ func (r Report) installStep(request packageStep, progress progressFunc) (Report,
 	if !exists || (t.Command == "" && t.Provider != "omz") || !r.Manifest.supported(request.ID, runtime.GOOS) {
 		return Report{}, fmt.Errorf("tool unavailable")
 	}
-	if r.Found[request.ID] {
+	if request.System {
+		info := r.owner(request.ID)
+		if !info.system() || r.approved[request.ID] != info.Approval || !r.Selected[request.ID] {
+			return Report{}, fmt.Errorf("provider changed, review again")
+		}
+		r.Providers = map[string]ownership{request.ID: info}
+	} else if r.Found[request.ID] {
 		return Report{Reused: true}, nil
 	}
 	for _, step := range installationPlan(r) {
@@ -168,6 +174,15 @@ func (r Report) installStep(request packageStep, progress progressFunc) (Report,
 		}
 		if !detect(r.Manifest, checkouts())[step.ID] {
 			return Report{}, fmt.Errorf("could not find %s after installation", step.ID)
+		}
+		if step.System {
+			path, err := executable(step.ID, t.Command)
+			if err != nil || !knownPackage(step.Package, step.ID, path) {
+				return Report{}, fmt.Errorf("Homebrew installed but PATH still resolves to %s", path)
+			}
+			if err := verifyShell(step.ID); err != nil {
+				return Report{}, err
+			}
 		}
 		installed := "Installed"
 		approval := ""

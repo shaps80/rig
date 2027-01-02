@@ -203,6 +203,7 @@ type Request struct {
 }
 type Report struct {
 	OS, Arch, Version string
+	Applied           bool `json:",omitempty"`
 	ProviderChecks    bool `json:",omitempty"`
 	Manifest          Manifest
 	Selected          Selection
@@ -238,36 +239,41 @@ func inspect(q Request) (Report, error) {
 			return r, err
 		}
 		r.Manifest = m
-		r.Selected, err = m.choices()
-		if err != nil {
-			return r, err
-		}
-		if q.Save != nil {
-			return r, m.saveChoices(q.Save, "selections")
-		}
 		saved, err := m.management()
-		r.Managed, r.approved = saved.Choices, saved.Approved
 		if err != nil {
 			return r, err
+		}
+		r.Managed, r.approved, r.Selected = saved.Choices, saved.Approved, saved.Selected
+		r.Applied = saved.Selected != nil
+		if !r.Applied {
+			r.Selected, err = m.choices()
+			if err != nil {
+				return r, err
+			}
+		}
+		if q.Save != nil || q.Command == "tools manage" {
+			return r, fmt.Errorf("update Rig on the requesting machine")
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)
-		if q.Command == "tools manage" || q.Ownership != nil {
-			if q.Command != "tools manage" {
-				return r, fmt.Errorf("invalid ownership request")
-			}
+		if q.Ownership != nil && (q.Command != "install" || q.Reviewed == nil) {
+			return r, fmt.Errorf("invalid ownership request")
+		}
+		if q.Command == "update" || q.Command == "install" {
 			r.Managers = availableManagers()
 			if q.Ownership != nil {
 				return r, r.saveOwnership(q.Ownership, q.Reviewed)
 			}
-			r.Providers = r.ownershipInfo()
-		}
-		if q.Command == "update" || q.Command == "install" {
-			r.Managers = availableManagers()
+			if q.Command == "install" && q.Install == nil {
+				r.Providers = r.ownershipInfo()
+			}
 			if q.Update != nil {
 				return r.applyUpdate(*q.Update, q.progress)
 			}
 			if q.Install != nil {
+				if !r.Applied {
+					return r, fmt.Errorf("review tools before installing")
+				}
 				return r.installStep(*q.Install, q.progress)
 			}
 		}

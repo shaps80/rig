@@ -110,13 +110,21 @@ providers={darwin="brew:git",linux="brew:git"}
 		}
 		return inspect(decoded)
 	}
-	if _, err := call(Request{Command: "install", Save: Selection{"gh": false}}); err != nil {
+	review, err := call(Request{Command: "install"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(on bool) error {
+		_, err := call(Request{Command: "install", Ownership: Selection{"gh": on}, Reviewed: review.Providers})
+		return err
+	}
+	if err := apply(false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := call(action); err == nil || !strings.Contains(err.Error(), "selection changed") {
 		t.Fatal("deselected package", err)
 	}
-	if _, err := call(Request{Command: "install", Save: Selection{"gh": true, "git": true}}); err != nil {
+	if err := apply(true); err != nil {
 		t.Fatal(err)
 	}
 	other := Request{Command: "install", Install: &packageStep{ID: "gh", Package: packageRef{"brew", "other"}}}
@@ -126,7 +134,7 @@ providers={darwin="brew:git",linux="brew:git"}
 	if _, err := call(action); err == nil || !strings.Contains(err.Error(), "could not find gh") {
 		t.Fatal("unverified success", err)
 	}
-	if _, err := os.Stat(filepath.Join(stateDir(), "trial-managed.json")); !os.IsNotExist(err) {
+	if report, err := call(Request{Command: "install"}); err != nil || report.Managed["gh"] || !newPicker(report).choices["gh"] {
 		t.Fatal("failed install changed ownership")
 	}
 	write("brew", `#!/bin/sh
@@ -155,6 +163,31 @@ printf '#!/bin/sh\necho gh version 2.108.0\n' > "$PATH/gh"
 	}
 	if repeat, err := call(action); err != nil || !repeat.Reused {
 		t.Fatal(repeat, err)
+	}
+	if err := apply(false); err != nil {
+		t.Fatal(err)
+	}
+	unmanaged, err := call(Request{Command: "install"})
+	if err != nil || unmanaged.Managed["gh"] || !unmanaged.Found["gh"] || newPicker(unmanaged).choices["gh"] {
+		t.Fatal(unmanaged, err)
+	}
+	if err := apply(true); err == nil {
+		t.Fatal("stale provider accepted")
+	}
+}
+
+func TestSystemInstallPlan(t *testing.T) {
+	m, _ := parse(example)
+	r := Report{Manifest: m, OS: "darwin", Found: Selection{"git": true}, Managers: Selection{"brew": true}, Selected: Selection{"git": true}, Providers: map[string]ownership{"git": {Approval: "system:/usr/bin/git:/opt/homebrew/bin"}}}
+	steps := installationPlan(r)
+	if len(steps) != 1 || !steps[0].System || steps[0].Package.Name != "git" {
+		t.Fatal(steps)
+	}
+	if _, err := r.installStep(steps[0], nil); err == nil {
+		t.Fatal("accepted unapproved system switch")
+	}
+	if _, err := r.applyUpdate(steps[0], nil); err == nil {
+		t.Fatal("system install accepted as upgrade")
 	}
 }
 
