@@ -158,7 +158,7 @@ func (o ownership) guidance() string {
 		if strings.HasPrefix(o.Path, "/usr/bin/") || strings.HasPrefix(o.Path, "/bin/") {
 			return "Keep the system copy and check your PATH."
 		}
-		return "Uninstall the current version, then run 'rig install'."
+		return "Uninstall the current version, then re-run '" + paint("32", "rig tools manage") + "'."
 	case "No package configured", "No package", "Unsupported package manager":
 		return "Choose a supported provider in rig.toml."
 	case "Outside Swiftly":

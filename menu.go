@@ -284,9 +284,9 @@ func checklistFooter(state itemState, w, h int, hints string) []string {
 	}
 	if state.reserveWarnings {
 		// Reserve the same space on every row so toggling a warning never moves the list.
-		rows := min(5, max(2, h-len(ret)-4))
+		rows := min(max(5, (100+w-1)/w+2), max(2, h-len(ret)-4))
 		var lines []string
-		add := func(text string, limit int) {
+		add := func(text string, limit int, secondary bool) {
 			if limit <= 0 || text == "" {
 				return
 			}
@@ -296,12 +296,15 @@ func checklistFooter(state itemState, w, h int, hints string) []string {
 				parts = parts[:limit]
 			}
 			for _, l := range parts {
-				lines = append(lines, paint("2", l))
+				if secondary {
+					l = paint("2", l)
+				}
+				lines = append(lines, l)
 			}
 		}
 		if state.warning == "" {
-			add(state.description, min(2, rows-1))
-			add(state.detail, rows-len(lines))
+			add(state.description, min(2, rows-1), true)
+			add(state.detail, rows-len(lines), true)
 		} else {
 			height := func(text string) int {
 				if text == "" {
@@ -315,10 +318,17 @@ func checklistFooter(state itemState, w, h int, hints string) []string {
 			}
 			guide := min(height(state.guidance), max(0, rows-lock-1))
 			available := rows - lock - guide
-			add(state.description, min(2, available-height(state.warning)))
-			add(state.warning, available-len(lines))
-			add(state.guidance, guide)
-			add(state.detail, rows-len(lines))
+			gap := guide > 0 && available > 1
+			if gap {
+				available--
+			}
+			add(state.description, min(2, available-height(state.warning)), true)
+			add(state.warning, available-len(lines), true)
+			add(state.detail, lock, true)
+			if gap {
+				lines = append(lines, "")
+			}
+			add(state.guidance, guide, false)
 		}
 		ret = append(ret, lines...)
 		for i := len(lines); i < rows; i++ {

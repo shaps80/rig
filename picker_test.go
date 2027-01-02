@@ -317,6 +317,12 @@ func TestManageInvalidChoice(t *testing.T) {
 		if !strings.Contains(p.View(), paint("2", "[!]")) || strings.Contains(p.View(), "\x1b[33m") || !strings.Contains(p.View(), paint("2", "enter Save")) {
 			t.Fatal(p.View())
 		}
+		if width == 90 {
+			want := paint("2", "C3 compiler and standard library") + "\n  " + paint("2", "Unknown provider • ~/.local/bin/c3c") + "\n\n  Uninstall the current version, then re-run '" + paint("32", "rig tools manage") + "'."
+			if !strings.Contains(p.View(), want) {
+				t.Fatal(p.View())
+			}
+		}
 		key(tea.KeyDown)
 		if !strings.Contains(p.View(), paint("2", "enter Save")) {
 			t.Fatal("Save enabled on another row")
@@ -327,7 +333,7 @@ func TestManageInvalidChoice(t *testing.T) {
 		}
 		colors = false
 		view = p.View()
-		if !strings.Contains(view, "[!] C3") || !strings.Contains(view, "Unknown provider • ~/.local/bin/c3c") || !strings.Contains(strings.Join(strings.Fields(view), " "), "Uninstall the current version, then run 'rig install'.") || !strings.Contains(view, "enter Review") || strings.Contains(view, "[✓] C3") {
+		if !strings.Contains(view, "[!] C3") || !strings.Contains(view, "Unknown provider • ~/.local/bin/c3c") || !strings.Contains(strings.Join(strings.Fields(view), " "), "Uninstall the current version, then re-run 'rig tools manage'.") || !strings.Contains(view, "enter Review") || strings.Contains(view, "[✓] C3") {
 			t.Fatal(view)
 		}
 		key(tea.KeySpace)
