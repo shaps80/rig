@@ -11,6 +11,7 @@ import (
 
 type configRequest struct{ Repository, Approval, Machine, Backup string }
 type configResult struct {
+	replaced                 map[string][]byte
 	Checkout, Message, Token string
 	First, Ahead             bool
 	Files                    []string
@@ -39,7 +40,20 @@ func (r Report) configuration(command string, q *configRequest) (configResult, e
 	}
 	defer os.Remove(lock)
 	if command == "restore" {
-		return configResult{Message: "Restored"}, restoreSnapshot(r.Manifest, q.Backup)
+		var e environment
+		if err := readJSON("environment.json", &e); err != nil && !os.IsNotExist(err) {
+			return configResult{}, err
+		}
+		if err := restoreSnapshot(r.Manifest, q.Backup); err != nil {
+			return configResult{}, err
+		}
+		if len(e.FileLinks) > 0 {
+			e.FileLinks = nil
+			if err := saveJSON("environment.json", e); err != nil {
+				return configResult{}, err
+			}
+		}
+		return configResult{Message: "Restored"}, nil
 	}
 	return r.syncEnvironment(*q)
 }

@@ -190,3 +190,123 @@ func TestRepositoryInput(t *testing.T) {
 		t.Fatal("missing action")
 	}
 }
+
+func TestSeparateConfigFiles(t *testing.T) {
+	r, repo := configFixture(t)
+	for _, name := range r.Manifest.Files {
+		putConfig(t, filepath.Join(repo, "config", name), "shared")
+	}
+	mustGit(t, repo, "add", "config")
+	mustGit(t, repo, "commit", "-qm", "app settings")
+	mustGit(t, repo, "push")
+	putConfig(t, destination("gh/config.yml"), "machine")
+	putConfig(t, destination("gh/hosts.yml"), "private")
+	putConfig(t, destination("zed/prompts/state"), "local")
+	if _, err := r.configuration("sync", &configRequest{Repository: "https://github.com/test/env.git"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range r.Manifest.Files {
+		if !linked(name) {
+			t.Fatal(name)
+		}
+		expectConfig(t, destination(name), "shared")
+	}
+	expectConfig(t, destination("gh/hosts.yml"), "private")
+	expectConfig(t, destination("zed/prompts/state"), "local")
+	snapshots, err := snapshots()
+	if err != nil || len(snapshots) != 1 {
+		t.Fatal(snapshots, err)
+	}
+	if _, err := os.Lstat(filepath.Join(backupsDir(), snapshots[0].ID, "gh", "hosts.yml")); !os.IsNotExist(err) {
+		t.Fatal("credential file copied")
+	}
+	putConfig(t, destination("rex/init.lua"), "updated")
+	review, err := r.configuration("sync", &configRequest{})
+	if err != nil || len(review.Files) != 1 || review.Files[0] != "config/rex/init.lua" {
+		t.Fatal(review, err)
+	}
+	if _, err = r.configuration("sync", &configRequest{Approval: review.Token, Machine: "Test"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = restoreSnapshot(r.Manifest, snapshots[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	expectConfig(t, destination("gh/config.yml"), "machine")
+	expectConfig(t, destination("gh/hosts.yml"), "private")
+	expectConfig(t, destination("zed/prompts/state"), "local")
+	if _, err := os.Lstat(destination("rex/init.lua")); !os.IsNotExist(err) {
+		t.Fatal("expected missing file")
+	}
+}
+
+func TestFileAllowlist(t *testing.T) {
+	for _, bad := range []string{"gh/hosts.yml", "../path", "gh/../file", "gh/.", "rig/rig.toml", "nvim/init.lua", "gh/evil\\path", "gh", "gh/hosts.yml/extra"} {
+		m := Manifest{Files: []string{bad}, Tools: map[string]Tool{"editor": {Config: "nvim"}}}
+		if _, err := configTools(m); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	if safeChange("config/gh/hosts.yml", []string{"gh/config.yml"}) {
+		t.Fatal("sibling accepted")
+	}
+}
+
+func TestShellEntryAndAtomicFileEdits(t *testing.T) {
+	r, repo := configFixture(t)
+	r.Found["zsh"] = true
+	for _, f := range []string{"zsh/.zshenv", "zsh/.zprofile", "zsh/.zshrc", "rex/init.lua"} {
+		putConfig(t, filepath.Join(repo, "config", f), "shared")
+	}
+	mustGit(t, repo, "add", "config")
+	mustGit(t, repo, "commit", "-qm", "shell and Rex")
+	mustGit(t, repo, "push")
+	entry := filepath.Join(home(), ".zshenv")
+	profile := filepath.Join(home(), ".zprofile")
+	putConfig(t, entry, "original")
+	putConfig(t, profile, "unchanged")
+	sync := func(q configRequest) configResult {
+		t.Helper()
+		result, err := r.configuration("sync", &q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	sync(configRequest{Repository: "https://github.com/test/env.git"})
+	if !linked(zshEntry) || !linked("zsh") {
+		t.Fatal("missing shell links")
+	}
+	expectConfig(t, entry, "shared")
+	expectConfig(t, profile, "unchanged")
+	putConfig(t, entry, "edit")
+	expectConfig(t, filepath.Join(envDir(), "config/zsh/.zshenv"), "edit")
+	rex := destination("rex/init.lua")
+	putConfig(t, rex+".new", "replacement")
+	if err := os.Rename(rex+".new", rex); err != nil {
+		t.Fatal(err)
+	}
+	review := sync(configRequest{})
+	if len(review.Files) != 2 || review.Token == "" {
+		t.Fatal(review)
+	}
+	expectConfig(t, sourceDir("rex/init.lua"), "shared")
+	sync(configRequest{Approval: review.Token, Machine: "Test"})
+	if !linked("rex/init.lua") {
+		t.Fatal("missing replacement link")
+	}
+	mustGit(t, repo, "pull", "--ff-only")
+	expectConfig(t, filepath.Join(repo, "config/rex/init.lua"), "replacement")
+	expectConfig(t, filepath.Join(repo, "config/zsh/.zshenv"), "edit")
+	list, err := snapshots()
+	if err != nil || len(list) != 2 {
+		t.Fatal(list, err)
+	}
+	if _, err := r.configuration("restore", &configRequest{Backup: list[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	expectConfig(t, entry, "original")
+	expectConfig(t, profile, "unchanged")
+	if c := sync(configRequest{}); c.Token != "" || !linked(zshEntry) {
+		t.Fatal(c)
+	}
+}

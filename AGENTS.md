@@ -85,6 +85,8 @@ Publish completed changes as patch releases during 0.1.x unless the user asks to
 
 - Create shaps80/rigenv.
 - Migrate existing configurations, preserving Neovim's Git history.
+- Cover the portable settings across `~/.config`, including applications outside the installer. Use exact file links for directories shared with credentials or app state. Keep the local manifest and the environment repository’s Git allowlist aligned.
+- Keep Zsh startup files under `config/zsh`. Back up and link the single home entry point `~/.zshenv`. Keep history, caches, machine credentials, binaries, Codex data, skills and local share/state directories out of the environment repository.
 - Define tool dependencies and installation providers.
 - Replace nvim-sync once Rig has proven itself.
 

@@ -8,16 +8,28 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"time"
 )
 
-func envDir() string               { return filepath.Join(filepath.Dir(stateDir()), "rigenv") }
-func backupsDir() string           { return filepath.Join(stateDir(), "backups") }
-func sourceDir(name string) string { return filepath.Join(envDir(), "config", name) }
+func envDir() string     { return filepath.Join(filepath.Dir(stateDir()), "rigenv") }
+func backupsDir() string { return filepath.Join(stateDir(), "backups") }
+
+const zshEntry = ".zshenv"
+
+func sourceDir(name string) string {
+	if name == zshEntry {
+		return filepath.Join(destination("zsh"), zshEntry)
+	}
+	return filepath.Join(envDir(), "config", name)
+}
 func destination(name string) string {
+	if name == zshEntry {
+		return filepath.Join(home(), zshEntry)
+	}
 	root := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(root) {
 		root = filepath.Join(home(), ".config")
@@ -27,6 +39,10 @@ func destination(name string) string {
 	}
 	return filepath.Join(root, name)
 }
+
+var configFileName = regexp.MustCompile(`^[a-z][a-z0-9_-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+
+func fileTarget(name string) bool { return name == zshEntry || strings.Contains(name, "/") }
 
 func configTools(m Manifest) (map[string]string, error) {
 	tools := map[string]string{}
@@ -38,6 +54,13 @@ func configTools(m Manifest) (map[string]string, error) {
 			return nil, fmt.Errorf("invalid configuration directory for %s", t.Name)
 		}
 		tools[t.Config] = id
+	}
+	for _, name := range m.Files {
+		app, _, _ := strings.Cut(name, "/")
+		if !configFileName.MatchString(name) || !filepath.IsLocal(filepath.FromSlash(name)) || app == "rig" || tools[app] != "" || tools[name] != "" || name == "gh/hosts.yml" {
+			return nil, fmt.Errorf("invalid configuration file %q", name)
+		}
+		tools[name] = app
 	}
 	return tools, nil
 }
@@ -171,7 +194,17 @@ func checkLayout(names []string) error {
 		if err != nil {
 			return err
 		}
-		path := filepath.Join(parent, name)
+		path := filepath.Join(parent, filepath.Base(dir))
+		if fileTarget(name) {
+			if info, err := os.Lstat(filepath.Dir(dir)); err != nil || !info.IsDir() {
+				return fmt.Errorf("expected a local directory at %s", filepath.Dir(dir))
+			}
+			if info, err := os.Lstat(dir); err == nil && !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+				return fmt.Errorf("expected a file at %s", dir)
+			} else if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
 		for _, base := range []string{stateDir(), envDir()} {
 			real, err := filepath.EvalSymlinks(base)
 			if os.IsNotExist(err) {
@@ -216,7 +249,11 @@ func takeSnapshot(names []string) error {
 			if linked(name) {
 				src = sourceDir(name)
 			}
-			e.Digest, err = copyConfig(src, filepath.Join(tmp, name))
+			saved := filepath.Join(tmp, name)
+			if err := os.MkdirAll(filepath.Dir(saved), 0700); err != nil {
+				return err
+			}
+			e.Digest, err = copyConfig(src, saved)
 			if err != nil {
 				return err
 			}
@@ -319,7 +356,7 @@ func restoreSnapshot(m Manifest, id string) error {
 	entries := map[string]backupEntry{}
 	var names []string
 	for _, e := range s.Entries {
-		if tools[e.Name] == "" || destination(e.Name) != e.Destination || entries[e.Name].Name != "" || e.Missing != (e.Digest == "") {
+		if (tools[e.Name] == "" && !(e.Name == zshEntry && tools["zsh"] == "zsh")) || destination(e.Name) != e.Destination || entries[e.Name].Name != "" || e.Missing != (e.Digest == "") {
 			return fmt.Errorf("invalid backup entry %q", e.Name)
 		}
 		entries[e.Name] = e

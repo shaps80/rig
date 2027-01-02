@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-type environment struct{ Repository, Branch string }
+type environment struct {
+	Repository, Branch string
+	FileLinks          map[string]string `json:",omitempty"`
+}
 
 var githubRepo = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)?([a-zA-Z0-9][a-zA-Z0-9-]*)/([a-zA-Z0-9_.-]+)$`)
 
@@ -142,20 +145,34 @@ func checkout(repo string) (environment, error) {
 
 func (r Report) configNames(tools map[string]string, rev string) ([]string, error) {
 	var names []string
-	tree, err := envGit(envDir(), "ls-tree", "-z", "-d", "--name-only", rev, "--", "config/")
+	tree, err := envGit(envDir(), "ls-tree", "-z", "-r", "-t", rev, "--", "config/")
 	if err != nil {
 		return nil, err
 	}
-	dirs := map[string]bool{}
-	for _, dir := range strings.Split(tree, "\x00") {
-		dirs[strings.TrimPrefix(dir, "config/")] = true
+	entries := map[string]string{}
+	for _, item := range strings.Split(tree, "\x00") {
+		if meta, path, ok := strings.Cut(item, "\t"); ok {
+			mode, _, _ := strings.Cut(meta, " ")
+			entries[strings.TrimPrefix(path, "config/")] = mode
+		}
 	}
 	for name, id := range tools {
-		if !dirs[name] {
+		mode := entries[name]
+		if mode == "" {
 			if linked(name) {
-				return nil, fmt.Errorf("linked directory config/%s missing from %s", name, rev)
+				return nil, fmt.Errorf("linked config/%s missing from %s", name, rev)
 			}
 			continue
+		}
+		if fileTarget(name) {
+			if mode != "100644" && mode != "100755" {
+				return nil, fmt.Errorf("expected a regular file at config/%s", name)
+			}
+			names = append(names, name)
+			continue
+		}
+		if mode != "040000" {
+			return nil, fmt.Errorf("expected a directory at config/%s", name)
 		}
 		if !r.Found[id] && !linked(name) && !r.Managed[id] && !(r.Applied && r.Selected[id]) {
 			continue
@@ -168,6 +185,17 @@ func (r Report) configNames(tools map[string]string, rev string) ([]string, erro
 			}
 		}
 		names = append(names, name)
+		if id == "zsh" && name == "zsh" {
+			mode := entries["zsh/"+zshEntry]
+			if mode == "100644" || mode == "100755" {
+				if rc := entries["zsh/.zshrc"]; rc != "100644" && rc != "100755" {
+					return nil, fmt.Errorf("expected config/zsh/.zshrc")
+				}
+				names = append(names, zshEntry)
+			} else if mode != "" || linked(zshEntry) {
+				return nil, fmt.Errorf("expected config/zsh/.zshenv")
+			}
+		}
 	}
 	if len(names) == 0 {
 		return nil, fmt.Errorf("no matching configuration directories for installed tools")
@@ -221,7 +249,7 @@ func (r Report) syncEnvironment(q configRequest) (configResult, error) {
 	if err != nil {
 		return result, err
 	}
-	review, err := reviewChanges(names, head, target, base)
+	review, err := e.reviewChanges(names, head, target, base)
 	if err != nil {
 		return result, err
 	}
@@ -231,6 +259,9 @@ func (r Report) syncEnvironment(q configRequest) (configResult, error) {
 		}
 		if q.Approval != review.Token {
 			return result, fmt.Errorf("files changed during review, retry sync")
+		}
+		if err = applyReplacements(review.replaced); err != nil {
+			return result, err
 		}
 		if err = pushChanges(e, review, q.Machine, tools, r.Manifest); err != nil {
 			return result, err
@@ -268,14 +299,31 @@ func (r Report) syncEnvironment(q configRequest) (configResult, error) {
 		}
 	}
 	for _, name := range names {
-		for _, path := range []string{filepath.Join(dir, "config"), sourceDir(name)} {
-			if info, err := os.Lstat(path); err != nil || !info.IsDir() {
-				return result, fmt.Errorf("expected directory at %s", path)
+		path := filepath.Join(dir, "config")
+		source := name
+		if name == zshEntry {
+			source = "zsh/" + zshEntry
+		}
+		for _, part := range append([]string{""}, strings.Split(source, "/")...) {
+			path = filepath.Join(path, part)
+			info, e := os.Lstat(path)
+			file := fileTarget(name) && path == filepath.Join(dir, "config", source)
+			if e != nil || (file && !info.Mode().IsRegular()) || (!file && !info.IsDir()) {
+				return result, fmt.Errorf("unexpected configuration path %s", path)
 			}
 		}
 	}
 	err = replaceConfigs(links, func(name, path string) (bool, error) { return true, os.Symlink(sourceDir(name), path) })
 	if err != nil {
+		return result, err
+	}
+	e.FileLinks = map[string]string{}
+	for _, name := range names {
+		if fileTarget(name) {
+			e.FileLinks[name] = destination(name)
+		}
+	}
+	if err = saveJSON("environment.json", e); err != nil {
 		return result, err
 	}
 	result.Message = "Synced"

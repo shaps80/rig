@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -12,7 +13,10 @@ import (
 
 func safeChange(path string, names []string) bool {
 	parts := strings.Split(path, "/")
-	if len(parts) < 3 || parts[0] != "config" || !slices.Contains(names, parts[1]) || !filepath.IsLocal(filepath.FromSlash(path)) || strings.ContainsAny(path, "\\\r\n\t\x1b") {
+	if len(parts) < 3 || parts[0] != "config" || parts[1] == zshEntry || !filepath.IsLocal(filepath.FromSlash(path)) || strings.ContainsAny(path, "\\\r\n\t\x1b") {
+		return false
+	}
+	if !slices.Contains(names, parts[1]) && !slices.Contains(names, strings.TrimPrefix(path, "config/")) {
 		return false
 	}
 	for _, part := range parts {
@@ -30,14 +34,19 @@ func safeChange(path string, names []string) bool {
 
 // Bind approval to HEAD, the remote tip and the exact files under review.
 // No changes are staged until the user chooses to push.
-func reviewChanges(names []string, head, target, base string) (configResult, error) {
+func (e environment) reviewChanges(names []string, head, target, base string) (configResult, error) {
 	var result configResult
 	dir := envDir()
 	status, err := envGit(dir, "status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z")
 	if err != nil {
 		return result, err
 	}
-	if status == "" && head == base {
+	replaced, err := e.replacedFiles(names)
+	if err != nil {
+		return result, err
+	}
+	result.replaced = replaced
+	if status == "" && head == base && len(replaced) == 0 {
 		return result, nil
 	}
 	if base != target {
@@ -78,6 +87,16 @@ func reviewChanges(names []string, head, target, base string) (configResult, err
 		}
 		result.Files = append(result.Files, file)
 	}
+	for _, name := range names {
+		if body, ok := replaced[name]; ok {
+			path := repoFile(name)
+			if !safeChange(path, names) || slices.Contains(result.Files, path) {
+				return result, fmt.Errorf("conflicting edits to %s", path)
+			}
+			fmt.Fprintf(h, "%q:%x", path, sha256.Sum256(body))
+			result.Files = append(result.Files, path)
+		}
+	}
 	if head != base {
 		paths, err := envGit(dir, "log", "--format=", "--name-only", "--no-renames", "-m", "-z", base+".."+head)
 		if err != nil {
@@ -109,7 +128,11 @@ func pushChanges(e environment, review configResult, machine string, tools map[s
 		}
 		label := "configuration"
 		if group != "" {
-			label = m.Tools[tools[group]].Name + " configuration"
+			title := m.Tools[tools[group]].Name
+			if title == "" {
+				title = group
+			}
+			label = title + " configuration"
 		}
 		if machine == "" || machine == "This Machine" {
 			machine, _ = os.Hostname()
@@ -128,4 +151,78 @@ func pushChanges(e environment, review configResult, machine string, tools map[s
 	}
 	_, err := envGit(dir, "push", e.Repository, "HEAD:refs/heads/"+e.Branch)
 	return err
+}
+
+func repoFile(name string) string {
+	if name == zshEntry {
+		return "config/zsh/.zshenv"
+	}
+	return "config/" + name
+}
+
+// Some apps save by renaming a new file over the link. Only import edits
+// from paths this checkout linked, never first-run or restored originals.
+func (e environment) replacedFiles(names []string) (map[string][]byte, error) {
+	changes := map[string][]byte{}
+	for _, name := range names {
+		if !fileTarget(name) || e.FileLinks[name] != destination(name) || linked(name) {
+			continue
+		}
+		path := destination(name)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("configuration link changed: %s", path)
+		}
+		source := filepath.Join(envDir(), filepath.FromSlash(repoFile(name)))
+		for _, dir := range []string{filepath.Join(envDir(), "config"), filepath.Dir(source), filepath.Dir(path)} {
+			st, err := os.Lstat(dir)
+			if err != nil || !st.IsDir() {
+				return nil, fmt.Errorf("configuration directory changed: %s", dir)
+			}
+		}
+		if st, err := os.Lstat(source); err != nil || !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("expected a regular file at %s", source)
+		}
+		current, err := os.ReadFile(source)
+		if err != nil {
+			return nil, err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(current, data) {
+			changes[name] = data
+		}
+	}
+	return changes, nil
+}
+
+func applyReplacements(changes map[string][]byte) error {
+	for name, data := range changes {
+		dest := filepath.Join(envDir(), filepath.FromSlash(repoFile(name)))
+		f, err := os.CreateTemp(filepath.Dir(dest), ".pending-")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(f.Name())
+		_, err = f.Write(data)
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if err = os.Rename(f.Name(), dest); err != nil {
+			return err
+		}
+	}
+	return nil
 }

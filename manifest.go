@@ -28,6 +28,7 @@ type Tool struct {
 	Config       string            `toml:"config"`
 }
 type Manifest struct {
+	Files  []string        `toml:"files"`
 	Schema int             `toml:"schema"`
 	Name   string          `toml:"name"`
 	Tools  map[string]Tool `toml:"tools"`

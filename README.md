@@ -74,6 +74,10 @@ Run `rig sync` and enter the GitHub repository you trust as `owner/repo`, an HTT
 
 The repository must already contain configuration directories. Rig links directories for installed tools listed in the local manifest. The default mappings are `config/nvim`, `config/tig` and `config/zsh` to the corresponding folders under `~/.config`. Rig respects `XDG_CONFIG_HOME`. On Windows, Neovim defaults to `%LOCALAPPDATA%\nvim`. Creating symbolic links on Windows may require Developer Mode.
 
+The manifest’s top-level `files` list selects individual files under `config/`. It includes settings for btop, cmux, GitHub CLI, Git, htop, Rex and Zed. Rig links each listed file present in the repository, including settings for apps managed outside Rig. Other files in the same directory stay on the machine. If an app saves by replacing a link, the next sync lets you review the edit before pushing it and restoring the link.
+
+If the Zsh configuration includes `.zshenv` and `.zshrc`, Rig also backs up `~/.zshenv` and links it to the synced `zsh/.zshenv`. Set `ZDOTDIR` there to load the other startup files from the same folder. Open a new login shell after syncing or restoring shell settings.
+
 Rig keeps the checkout under `~/.local/state/rigenv`. Edits through the links appear in Git. On the next sync, review the changed paths and choose **Commit and push** or **Skip**. Put machine-specific files and secrets in your repository’s `.gitignore` before syncing. Rig stops on staged changes, divergent history or changes outside the mapped folders. If you skip or sync fails, Rig shows the checkout path.
 
 ## Restore configuration

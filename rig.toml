@@ -2,6 +2,17 @@
 schema = 1
 name = "rigenv"
 
+# Exact paths under config/ that share directories with other app data.
+files = [
+  "btop/btop.conf",
+  "cmux/cmux.json",
+  "gh/config.yml",
+  "git/ignore",
+  "htop/htoprc",
+  "rex/init.lua",
+  "zed/settings.json",
+]
+
 [tools.git]
 name = "Git"
 description = "Version control"
