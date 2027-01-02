@@ -292,3 +292,57 @@ func TestSingleSelectFocus(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestManageInvalidChoice(t *testing.T) {
+	prev := colors
+	defer func() { colors = prev }()
+	r := windowsReport(t)
+	r.Found["c3"] = true
+	r.Providers = map[string]ownership{"c3": {Problem: "Unknown provider", Path: "~/.local/bin/c3c"}}
+	p := newPicker(r, manageChoices)
+	key := func(k tea.KeyType) { next, _ := p.Update(tea.KeyMsg{Type: k}); p = next.(menu) }
+	for i, row := range p.rows {
+		if row.id == "c3" {
+			p.index = i
+		}
+	}
+	for _, width := range []int{39, 90} {
+		p.width = width
+		colors = true
+		view := p.View()
+		if strings.Contains(view, "!") || !strings.Contains(view, paint("33", "Unknown provider")) || strings.Contains(view, "cannot manage") {
+			t.Fatal(view)
+		}
+		key(tea.KeySpace)
+		if !strings.Contains(p.View(), "["+icon("!")+"]") {
+			t.Fatal(p.View())
+		}
+		key(tea.KeyDown)
+		key(tea.KeyEnter)
+		if p.accepted || p.rows[p.index].id != "c3" || r.Managed["c3"] {
+			t.Fatal("invalid choice accepted")
+		}
+		colors = false
+		view = p.View()
+		if !strings.Contains(view, "[!] C3") || !strings.Contains(view, "Unknown provider\n  ~/.local/bin/c3c\n  Rig cannot manage this tool.") || strings.Contains(view, "[✓] C3") {
+			t.Fatal(view)
+		}
+		key(tea.KeySpace)
+	}
+	key(tea.KeyEnter)
+	if !p.accepted || p.choices["c3"] {
+		t.Fatal("valid choices rejected")
+	}
+}
+
+func TestInvalidRequiredTool(t *testing.T) {
+	r := windowsReport(t)
+	r.Providers = map[string]ownership{"git": {Problem: "Unknown provider", Path: "~/bin/git"}}
+	r.Managed["tig"] = true
+	p := newPicker(r, manageChoices)
+	next, _ := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	p = next.(menu)
+	if p.accepted || p.rows[p.index].id != "git" || !strings.Contains(ansi.Strip(p.View()), "Required by tig.") {
+		t.Fatal(p.View())
+	}
+}

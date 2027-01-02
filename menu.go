@@ -33,8 +33,9 @@ type summary struct {
 	items []string
 }
 type itemState struct {
-	locked              bool
-	detail, description string
+	locked, invalid, reserveWarnings bool
+	warning, path                    string
+	detail, description              string
 }
 type menu struct {
 	title, action        string
@@ -57,6 +58,15 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "esc", "ctrl+c", "q":
 			return m, tea.Quit
 		case "enter":
+			if m.evaluate != nil {
+				states := m.evaluate(m.choices)
+				for i, item := range m.rows {
+					if states[item.id].invalid {
+						m.index = i
+						return m, nil
+					}
+				}
+			}
 			m.accepted = true
 			return m, tea.Quit
 		case "up", "k":
@@ -98,7 +108,9 @@ func (m menu) itemLine(i, width int, state itemState) string {
 	prefix := cursor
 	if m.evaluate != nil {
 		box := "[ ]"
-		if state.locked {
+		if state.invalid {
+			box = "[" + icon("!") + "]"
+		} else if state.locked {
 			box = paint("2", "[✓]")
 		} else if m.choices[item.id] {
 			box = "[" + icon("✓") + "]"
@@ -255,6 +267,59 @@ func checklistFooter(state itemState, w, h int, action string) []string {
 	var ret []string
 	if h >= 12 {
 		ret = []string{"", divider(w)}
+	}
+	if state.reserveWarnings {
+		// Reserve the same space on every row so toggling a warning never moves the list.
+		rows := min(5, max(2, h-len(ret)-4))
+		var lines []string
+		add := func(code, text string, limit int) {
+			if limit <= 0 || text == "" {
+				return
+			}
+			parts := strings.Split(ansi.Wrap(text, w, ""), "\n")
+			if len(parts) > limit {
+				parts[limit-1] = ansi.Truncate(strings.Join(parts[limit-1:], " "), w, "…")
+				parts = parts[:limit]
+			}
+			for _, l := range parts {
+				lines = append(lines, paint(code, l))
+			}
+		}
+		if state.warning == "" {
+			add("2", state.description, min(2, rows-1))
+			add("2", state.detail, rows-len(lines))
+		} else {
+			reserve := 0
+			if state.invalid {
+				reserve++
+			}
+			if state.locked {
+				reserve++
+			}
+			left := rows - 1 - reserve
+			if state.path != "" {
+				left--
+			}
+			add("2", state.description, min(2, left))
+			add("33", state.warning, 1)
+			add("2", state.path, rows-len(lines)-reserve)
+			if state.invalid {
+				message := "Rig cannot manage this tool."
+				if w < ansi.StringWidth(message) {
+					message = "Cannot manage tool."
+				}
+				lines = append(lines, message)
+			}
+			add("2", state.detail, rows-len(lines))
+		}
+		ret = append(ret, lines...)
+		for i := len(lines); i < rows; i++ {
+			ret = append(ret, "")
+		}
+		if h >= 7 {
+			ret = append(ret, "")
+		}
+		return append(ret, keyHints(w, action))
 	}
 	rows := min(3, (56+w-1)/w)
 	text := strings.Split(ansi.Wrap(state.detail, w, ""), "\n")

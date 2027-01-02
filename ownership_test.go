@@ -48,19 +48,19 @@ func TestProviderAndLauncher(t *testing.T) {
 	if r.Providers["tig"].Detail != "Homebrew" || localVersion("tig", "") != "2.1.0" {
 		t.Fatal(r.Providers)
 	}
-	if !strings.Contains(r.Providers["c3"].Problem, "~/local/c3c") {
+	if !strings.Contains(r.Providers["c3"].Path, "~/local/c3c") {
 		t.Fatal(r.Providers)
 	}
 	p := newPicker(r, manageChoices)
-	if !strings.Contains(p.evaluate(p.choices)["c3"].detail, "~/local/c3c") {
+	if !strings.Contains(p.evaluate(p.choices)["c3"].path, "~/local/c3c") {
 		t.Fatal("missing executable path")
 	}
 	steps := r.updatePlan()
 	if len(steps) != 1 || !strings.Contains(steps[0].Failure, "~/local/c3c") {
 		t.Fatal(steps)
 	}
-	if err := r.saveOwnership(Selection{"c3": true}, r.Providers); err != nil {
-		t.Fatal(err)
+	if err := r.saveOwnership(Selection{"c3": true}, r.Providers); err == nil {
+		t.Fatal("saved unknown provider")
 	}
 	for path, want := range map[string]string{launcher: script, manual: "manual installation"} {
 		got, err := os.ReadFile(path)
@@ -69,7 +69,7 @@ func TestProviderAndLauncher(t *testing.T) {
 		}
 	}
 	write(launcher, "manual copy")
-	if got := r.owner("tig"); !strings.Contains(got.Problem, "~/local/tig") {
+	if got := r.owner("tig"); !strings.Contains(got.Path, "~/local/tig") {
 		t.Fatal(got)
 	}
 	if err := r.saveOwnership(Selection{"tig": true}, r.Providers); err == nil {

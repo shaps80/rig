@@ -49,6 +49,7 @@ func (m Manifest) saveManagement(s management) error {
 
 type ownership struct {
 	Detail, Problem, Approval string
+	Path                      string `json:",omitempty"`
 }
 
 func sameFile(a, b string) bool {
@@ -144,13 +145,21 @@ func displayPath(path string) string {
 	return path
 }
 
+func (o ownership) message() string {
+	if o.Path != "" {
+		return o.Problem + " • " + o.Path
+	}
+	return o.Problem
+}
+
 func (r Report) owner(id string) ownership {
 	t := r.Manifest.Tools[id]
 	if !r.Found[id] {
-		return ownership{Detail: "Not installed"}
+		_, problem := resolvePackage(r.OS, t.Providers[r.OS], r.Managers)
+		return ownership{Detail: "Not installed", Problem: problem}
 	}
 	if t.Command == "" {
-		return ownership{Detail: "No package configured"}
+		return ownership{Problem: "No package configured"}
 	}
 	path, err := executable(id, t.Command)
 	if err != nil {
@@ -161,18 +170,18 @@ func (r Report) owner(id string) ownership {
 		return ownership{Detail: "Swiftly", Approval: "swiftly:" + id}
 	}
 	if id == "swift" || (id == "swiftly" && t.Providers[r.OS] == "") {
-		return ownership{Problem: "Outside Swiftly • " + displayPath(path)}
+		return ownership{Problem: "Outside Swiftly", Path: displayPath(path)}
 	}
 	if t.Providers[r.OS] == "" {
-		return ownership{Detail: "No package configured • " + path}
+		return ownership{Problem: "No package configured", Path: displayPath(path)}
 	}
 	p, problem := resolvePackage(r.OS, t.Providers[r.OS], r.Managers)
 	if problem != "" {
-		return ownership{Problem: problem + " • " + path}
+		return ownership{Problem: problem, Path: displayPath(path)}
 	}
 	if systemBrew(id, path, p) && t.Command == id {
 		if _, err := os.Stat(filepath.Join(filepath.Dir(brewBin()), "opt", p.Name, "bin", t.Command)); err == nil {
-			return ownership{Problem: "Homebrew shadowed by " + path}
+			return ownership{Problem: "Homebrew shadowed", Path: displayPath(path)}
 		}
 		if !beforeOnPath(brewBin(), filepath.Dir(path)) {
 			return ownership{Problem: "Homebrew must precede " + filepath.Dir(path) + " on PATH"}
@@ -182,7 +191,7 @@ func (r Report) owner(id string) ownership {
 	if t.Command == binaries[id] && knownPackage(p, id, path) {
 		return ownership{Detail: managerNames[p.Manager]}
 	}
-	return ownership{Problem: "Unknown provider • " + displayPath(path)}
+	return ownership{Problem: "Unknown provider", Path: displayPath(path)}
 }
 
 func (r Report) ownershipInfo() map[string]ownership {
@@ -209,8 +218,11 @@ func (r Report) saveOwnership(choices Selection, shown map[string]ownership) err
 		if !r.Manifest.supported(id, r.OS) {
 			return fmt.Errorf("unsupported: %s", id)
 		}
+		info := r.owner(id)
+		if info.Problem != "" {
+			return fmt.Errorf("Rig cannot manage %s • %s", r.Manifest.Tools[id].Name, info.message())
+		}
 		if shown != nil {
-			info := r.owner(id)
 			if info != shown[id] {
 				return fmt.Errorf("%s changed, review again", r.Manifest.Tools[id].Name)
 			}

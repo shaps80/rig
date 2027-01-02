@@ -160,7 +160,7 @@ func (r Report) updateStep(id, current string) packageStep {
 	step := packageStep{ID: id, Current: current}
 	info := r.owner(id)
 	if info.Problem != "" {
-		step.Failure = info.Problem
+		step.Failure = info.message()
 		return step
 	}
 	if info.Approval != "" && r.approved[id] != info.Approval {
@@ -225,7 +225,7 @@ func (r Report) updatePlan() []packageStep {
 		v := r.Versions[id]
 		if r.Manifest.Tools[id].Providers[r.OS] == "" && id != "swift" && id != "swiftly" {
 			if v.newer() {
-				plan = append(plan, packageStep{ID: id, Blocked: r.owner(id).Detail})
+				plan = append(plan, packageStep{ID: id, Blocked: r.owner(id).message()})
 			}
 			return
 		}
@@ -271,7 +271,7 @@ func (r Report) applyUpdate(s packageStep, progress progressFunc) (Report, error
 		return Report{}, fmt.Errorf("could not verify %s after update", s.Target)
 	}
 	if info := r.owner(s.ID); info.Problem != "" {
-		return Report{}, fmt.Errorf("%s", info.Problem)
+		return Report{}, fmt.Errorf("%s", info.message())
 	}
 	if err := verifyShell(s.ID); err != nil {
 		return Report{}, err

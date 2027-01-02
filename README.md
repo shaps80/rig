@@ -38,7 +38,7 @@ rig tools manage
 
 Check a tool to select its entire dependency tree. A dimmed checkmark means the tool is required. Deselect every parent that needs it before toggling it independently. Unlocked tools stay checked until you deselect them.
 
-Highlight a tool to check its provider. Press Enter to save or Esc to cancel. On macOS, choosing Homebrew for system Git or Zsh leaves Apple’s copy in place. Rig uses Swiftly for toolchains already selected through Swiftly.
+Highlight a tool to check its provider. A `[!]` marks a selection Rig cannot manage. Press Enter to jump to the first issue. Clear those choices before saving, or press Esc to cancel. On macOS, choosing Homebrew for system Git or Zsh leaves Apple’s copy in place. Rig uses Swiftly for toolchains already selected through Swiftly.
 
 `rig update` applies managed updates immediately, including when output is redirected. Use `rig status` to check releases first. The package manager’s available version can lag behind upstream. Package managers may also update dependencies.
 

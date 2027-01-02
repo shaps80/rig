@@ -132,12 +132,14 @@ func newPicker(r Report, mode pickerMode) menu {
 	} else {
 		ui.action = "Save"
 	}
+	reserveWarnings := false
 	if manage {
 		for i, item := range ui.rows {
 			info := r.Providers[item.id]
 			if info.Problem != "" {
-				ui.rows[i].label += "  " + icon("!")
-			} else if strings.HasPrefix(info.Approval, "system:") {
+				reserveWarnings = true
+			}
+			if strings.HasPrefix(info.Approval, "system:") {
 				ui.rows[i].label += paint("2", "  System → Homebrew")
 			}
 		}
@@ -151,7 +153,7 @@ func newPicker(r Report, mode pickerMode) menu {
 		states := map[string]itemState{}
 		for id := range visible {
 			tool := r.Manifest.Tools[id]
-			state := itemState{detail: tool.Description}
+			state := itemState{detail: tool.Description, reserveWarnings: reserveWarnings}
 			if mode == installChoices && r.Managers != nil {
 				ref, problem := resolvePackage(r.OS, tool.Providers[r.OS], r.Managers)
 				state.description = tool.Description
@@ -181,16 +183,18 @@ func newPicker(r Report, mode pickerMode) menu {
 				state.detail = availability + " • " + ownership
 			}
 			if info, ok := r.Providers[id]; manage && ok {
-				detail := info.Detail
 				if info.Problem != "" {
-					detail = info.Problem
-				}
-				if state.locked {
-					state.detail = detail + " • " + state.detail
+					state.warning, state.path = info.Problem, info.Path
+					state.invalid = s[id]
+					if !state.locked {
+						state.detail = ""
+					}
+				} else if state.locked {
+					state.detail = info.Detail + " • " + state.detail
 				} else if s[id] {
-					state.detail = "Managed • " + detail
+					state.detail = "Managed • " + info.Detail
 				} else {
-					state.detail = "Unmanaged • " + detail
+					state.detail = "Unmanaged • " + info.Detail
 				}
 			}
 			states[id] = state
