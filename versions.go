@@ -44,6 +44,7 @@ func (v ToolVersion) newer() bool {
 }
 
 var repositories = map[string]string{
+	"pwsh": "PowerShell/PowerShell", "omp": "JanDeDobbeleer/oh-my-posh",
 	"gh": "cli/cli", "neovim": "neovim/neovim", "rg": "BurntSushi/ripgrep",
 	"fd": "sharkdp/fd", "tig": "jonas/tig", "swift": "swiftlang/swift",
 	"swiftly": "swiftlang/swiftly", "c3": "c3lang/c3c",
@@ -109,6 +110,8 @@ func remoteVersion(id, local string) string {
 	}
 	var v string
 	switch {
+	case id == "posh-git":
+		v = latestPoshGit()
 	case id == "rex":
 		channel := "stable"
 		if strings.Contains(local, "-preview.") {
@@ -185,7 +188,7 @@ func (r *Report) inspectTools(paths map[string]string, command string) {
 			continue
 		}
 		r.Versions[id] = ToolVersion{}
-		if (binaries[id] == "" && paths[id] == "") || t.Command != binaries[id] {
+		if t.Provider != "psgallery" && ((binaries[id] == "" && paths[id] == "") || t.Command != binaries[id]) {
 			continue
 		}
 		pending++

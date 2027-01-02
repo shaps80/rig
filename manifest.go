@@ -61,7 +61,8 @@ func parse(data []byte) (Manifest, error) {
 		if !identifier.MatchString(id) || t.Name == "" || t.Description == "" {
 			return fmt.Errorf("invalid tool %q", id)
 		}
-		if t.Provider != "" && (id != "omz" || t.Provider != "omz" || t.Command != "" || len(t.Providers) > 0) {
+		builtin := (id == "omz" && t.Provider == "omz") || (id == "posh-git" && t.Provider == "psgallery")
+		if t.Provider != "" && (!builtin || t.Command != "" || len(t.Providers) > 0) {
 			return fmt.Errorf("invalid built-in provider for %s", id)
 		}
 		seen[id] = 1
@@ -90,6 +91,9 @@ func (m Manifest) ids() []string {
 }
 func (m Manifest) supported(id, platform string) bool {
 	t := m.Tools[id]
+	if t.Provider == "psgallery" && platform != "windows" {
+		return false
+	}
 	if t.Provider == "omz" && platform != "darwin" && platform != "linux" {
 		return false
 	}
@@ -206,7 +210,7 @@ func (m Manifest) choices() (Selection, error) {
 	}
 	for id := range m.Tools {
 		if !m.supported(id, runtime.GOOS) {
-			s[id] = false
+			delete(s, id)
 		} else if os.IsNotExist(err) {
 			s[id] = true
 		}

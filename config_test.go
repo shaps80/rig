@@ -206,6 +206,12 @@ func TestSeparateConfigFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range r.Manifest.Files {
+		if strings.HasPrefix(name, "powershell/") {
+			if linked(name) {
+				t.Fatal("linked Windows file on Unix", name)
+			}
+			continue
+		}
 		if !linked(name) {
 			t.Fatal(name)
 		}

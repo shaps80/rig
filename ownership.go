@@ -197,6 +197,9 @@ func (o ownership) guidance() string {
 
 func (r Report) owner(id string) ownership {
 	t := r.Manifest.Tools[id]
+	if t.Provider == "psgallery" && r.Found[id] {
+		return poshGitOwner()
+	}
 	if t.Provider == "omz" {
 		return omzOwner(checkouts()["omz"], r.Found[id])
 	}

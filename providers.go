@@ -18,7 +18,7 @@ const installTimeout = 10 * time.Minute
 // Manifest values select a package, never an executable or shell fragment.
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+@-]*$`)
 var managers = map[string]string{"brew": "brew", "apt": "apt-get", "winget": "winget"}
-var managerNames = map[string]string{"zip": "GitHub release", "git": "Git for Windows", "c3zip": "C3 release", "omz": "Git", "swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
+var managerNames = map[string]string{"psgallery": "PowerShell Gallery", "zip": "GitHub release", "git": "Git for Windows", "c3zip": "C3 release", "omz": "Git", "swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
 
 func availableManagers() Selection {
 	available := Selection{}
@@ -34,6 +34,9 @@ type packageRef struct{ Manager, Name string }
 func (r Report) resolve(id string) (packageRef, string) {
 	t := r.Manifest.Tools[id]
 	if r.OS == "windows" {
+		if t.Provider == "psgallery" {
+			return poshGitPackage, ""
+		}
 		if p := windowsPackage(id, t); p.Manager != "" {
 			// Keep existing WinGet installations with their original provider.
 			if p.Manager == "zip" && r.Found[id] {
@@ -122,8 +125,13 @@ func (p packageRef) packageCommand(ctx context.Context, target string) (*exec.Cm
 }
 
 func (s packageStep) apply(progress progressFunc) error {
+	ctx, cancel := context.WithTimeout(context.Background(), installTimeout)
+	defer cancel()
 	p := s.Package
 	if runtime.GOOS == "windows" {
+		if p == poshGitPackage {
+			return installPoshGit(ctx, s.Target)
+		}
 		if p.Manager == "zip" {
 			return installPortable(p.Name, s.Target, progress)
 		}
@@ -134,8 +142,6 @@ func (s packageStep) apply(progress progressFunc) error {
 			return installC3(s.Target, progress)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), installTimeout)
-	defer cancel()
 	var cmd *exec.Cmd
 	var err error
 	if p == omzPackage {
@@ -170,7 +176,7 @@ func (s packageStep) apply(progress progressFunc) error {
 // A client can request a planned package, never a free-form command.
 func (r Report) installStep(request packageStep, progress progressFunc) (Report, error) {
 	t, exists := r.Manifest.Tools[request.ID]
-	if !exists || (t.Command == "" && t.Provider != "omz") || !r.Manifest.supported(request.ID, runtime.GOOS) {
+	if !exists || (t.Command == "" && t.Provider == "") || !r.Manifest.supported(request.ID, runtime.GOOS) {
 		return Report{}, fmt.Errorf("tool unavailable")
 	}
 	if request.System {

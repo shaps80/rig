@@ -165,6 +165,12 @@ func (r Report) configNames(tools map[string]string, rev string) ([]string, erro
 			continue
 		}
 		if fileTarget(name) {
+			if id == "pwsh" && !r.Found[id] {
+				if linked(name) || r.Managed[id] || r.Applied && r.Selected[id] {
+					return nil, fmt.Errorf("missing PowerShell • run 'rig install'")
+				}
+				continue
+			}
 			if mode != "100644" && mode != "100755" {
 				return nil, fmt.Errorf("expected a regular file at config/%s", name)
 			}

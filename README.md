@@ -38,6 +38,10 @@ Rig installs fd and ripgrep from their official releases into `~/.local/bin`. It
 
 Rig installs C3 from the official x64 or ARM64 release ZIP, verifies its SHA-256 digest and adds `~/.local/share/rig/c3` to your user PATH. Open a new terminal to use `c3c`. Existing C3 installations from other sources stay unmanaged.
 
+Select Oh My Posh for a custom prompt and posh-git for Git completions. Both use PowerShell 7. Rig installs PowerShell and Oh My Posh through WinGet and installs posh-git for the current user from PowerShell Gallery.
+
+With PowerShell installed, `rig sync` backs up and links the listed `config/powershell` files from your environment into your PowerShell 7 folder under Documents. Modules and other profiles stay local. Open a new PowerShell pane to load the changes.
+
 Selecting tig also selects Git for Windows. Rig uses the bundled tig executable and creates `~/.local/bin/tig.cmd` if needed. Git updates include tig.
 
 ### Oh My Zsh

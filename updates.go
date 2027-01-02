@@ -49,7 +49,13 @@ func (p packageRef) candidate(id, current string) (string, string) {
 	case "apt":
 		cmd = exec.CommandContext(ctx, "apt-cache", "policy", p.Name)
 	case "winget":
-		cmd = exec.CommandContext(ctx, "winget", "list", "--id", p.Name, "--exact", "--source", "winget", "--disable-interactivity")
+		// PowerShell MSI registrations can be missing from WinGet's ID index.
+		// The offer parser still requires the exact ID and installed version.
+		if p.Name == "Microsoft.PowerShell" {
+			cmd = exec.CommandContext(ctx, "winget", "list", "--name", "PowerShell", "--source", "winget", "--disable-interactivity")
+		} else {
+			cmd = exec.CommandContext(ctx, "winget", "list", "--id", p.Name, "--exact", "--source", "winget", "--disable-interactivity")
+		}
 	default:
 		return "", "No package"
 	}
@@ -157,7 +163,7 @@ func (p packageRef) offer(id, current, out string) (string, string) {
 }
 
 func (t Tool) canUpdate(id string) bool {
-	return t.Provider == "omz" || (binaries[id] != "" && t.Command == binaries[id])
+	return t.Provider != "" || (binaries[id] != "" && t.Command == binaries[id])
 }
 
 func (r Report) updateStep(id, current string) packageStep {
@@ -187,7 +193,7 @@ func (r Report) updateStep(id, current string) packageStep {
 		return step
 	}
 	viaSwiftly := strings.HasPrefix(info.Approval, "swiftly:")
-	if provider == omzPackage || viaSwiftly || provider == c3Zip || provider.Manager == "zip" {
+	if provider == poshGitPackage || provider == omzPackage || viaSwiftly || provider == c3Zip || provider.Manager == "zip" {
 		step.Package = provider
 		if viaSwiftly {
 			step.Package = packageRef{"swiftly", id}

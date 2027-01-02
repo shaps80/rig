@@ -18,6 +18,8 @@ import (
 func envDir() string     { return filepath.Join(filepath.Dir(stateDir()), "rigenv") }
 func backupsDir() string { return filepath.Join(stateDir(), "backups") }
 
+var documentsDir string
+
 const zshEntry = ".zshenv"
 
 func sourceDir(name string) string {
@@ -29,6 +31,9 @@ func sourceDir(name string) string {
 func destination(name string) string {
 	if name == zshEntry {
 		return filepath.Join(home(), zshEntry)
+	}
+	if file, ok := strings.CutPrefix(name, "powershell/"); ok && runtime.GOOS == "windows" {
+		return filepath.Join(documentsDir, "PowerShell", file)
 	}
 	root := os.Getenv("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(root) {
@@ -60,7 +65,17 @@ func configTools(m Manifest) (map[string]string, error) {
 		if !configFileName.MatchString(name) || !filepath.IsLocal(filepath.FromSlash(name)) || app == "rig" || tools[app] != "" || tools[name] != "" || name == "gh/hosts.yml" {
 			return nil, fmt.Errorf("invalid configuration file %q", name)
 		}
-		tools[name] = app
+		if app == "powershell" {
+			if runtime.GOOS != "windows" || m.Tools["pwsh"].Command != "pwsh" || !m.supported("pwsh", runtime.GOOS) {
+				continue
+			}
+			if !filepath.IsAbs(documentsDir) {
+				return nil, fmt.Errorf("cannot locate the Windows Documents folder")
+			}
+			tools[name] = "pwsh"
+		} else {
+			tools[name] = app
+		}
 	}
 	return tools, nil
 }

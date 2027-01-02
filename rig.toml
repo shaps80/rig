@@ -9,6 +9,8 @@ files = [
   "gh/config.yml",
   "git/ignore",
   "htop/htoprc",
+  "powershell/Microsoft.PowerShell_profile.ps1",
+  "powershell/shaps-mh.omp.json",
   "rex/init.lua",
   "zed/settings.json",
 ]
@@ -86,3 +88,25 @@ name = "Oh My Zsh"
 description = "Shell plugins and themes"
 dependencies = ["zsh", "git"]
 platforms = ["linux", "darwin"]
+
+[tools.pwsh]
+name = "PowerShell"
+command = "pwsh"
+description = "PowerShell 7 command shell"
+platforms = ["windows"]
+providers = { windows = "winget:Microsoft.PowerShell" }
+
+[tools.omp]
+name = "Oh My Posh"
+command = "oh-my-posh"
+description = "Custom PowerShell prompt"
+dependencies = ["pwsh"]
+platforms = ["windows"]
+providers = { windows = "winget:JanDeDobbeleer.OhMyPosh" }
+
+[tools.posh-git]
+name = "posh-git"
+provider = "psgallery"
+description = "Git completions for PowerShell"
+dependencies = ["pwsh", "git"]
+platforms = ["windows"]

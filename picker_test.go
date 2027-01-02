@@ -81,7 +81,7 @@ func TestExistingDependencyOwnership(t *testing.T) {
 			break
 		}
 	}
-	if p.rows[p.index].id != "git" || p.rows[p.index].branch == "" {
+	if p.rows[p.index].id != "git" || p.rows[p.index].section != "Shared dependencies" {
 		t.Fatal(p.rows)
 	}
 	state := p.evaluate(p.choices)["git"]
@@ -346,7 +346,7 @@ func TestInvalidRequiredTool(t *testing.T) {
 	p := newPicker(r)
 	next, _ := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	p = next.(menu)
-	if p.accepted || p.rows[p.index].id != "git" || !strings.Contains(ansi.Strip(p.View()), "Required by tig.") {
+	if p.accepted || p.rows[p.index].id != "git" || !strings.Contains(ansi.Strip(p.View()), "Required by posh-git and tig.") {
 		t.Fatal(p.View())
 	}
 }

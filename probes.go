@@ -15,6 +15,7 @@ import (
 
 // Only run known probes. Custom command names in a manifest are lookup-only.
 var binaries = map[string]string{
+	"pwsh": "pwsh", "omp": "oh-my-posh",
 	"git": "git", "gh": "gh", "neovim": "nvim", "rg": "rg", "fd": "fd", "tig": "tig",
 	"rex": "rex", "swiftly": "swiftly", "swift": "swift", "c3": "c3c", "zsh": "zsh",
 }
@@ -99,6 +100,10 @@ func wingetExecutable(id, name string) (string, error) {
 		}
 	}
 	switch id {
+	case "pwsh":
+		dirs = append(dirs, filepath.Join(programs, "PowerShell", "7"))
+	case "omp":
+		dirs = append(dirs, filepath.Join(local, "Microsoft", "WindowsApps"), filepath.Join(local, "Programs", "oh-my-posh", "bin"), filepath.Join(programs, "oh-my-posh", "bin"))
 	case "gh":
 		dirs = append(dirs, filepath.Join(programs, "GitHub CLI"))
 	case "neovim":
@@ -122,7 +127,9 @@ func detect(m Manifest, paths map[string]string) map[string]bool {
 		if !m.supported(id, runtime.GOOS) {
 			continue
 		}
-		if t.Command != "" {
+		if t.Provider == "psgallery" {
+			found[id] = poshGitVersion() != ""
+		} else if t.Command != "" {
 			path, err := executable(id, t.Command)
 			found[id] = err == nil && !appleStub(path)
 		} else if dir := paths[id]; dir != "" {
@@ -166,6 +173,9 @@ func installedVersion(id, output string) string {
 }
 
 func localVersion(id, dir string) string {
+	if id == "posh-git" {
+		return poshGitVersion()
+	}
 	if dir != "" {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 			return ""
