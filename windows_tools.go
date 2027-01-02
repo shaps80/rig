@@ -68,6 +68,15 @@ func matchesLauncher(file, bundle string) bool {
 	return err == nil && string(data) == launcherBody(bundle)
 }
 
+func isBundledTig(path, bundle string) bool {
+	if bundle == "" {
+		return false
+	}
+	// Git for Windows can expose usr/bin/tig.exe through its own cmd shim.
+	root := filepath.Dir(filepath.Dir(filepath.Dir(bundle)))
+	return sameFile(path, bundle) || sameFile(path, filepath.Join(root, "cmd", "tig.exe")) || matchesLauncher(path, bundle)
+}
+
 func installTig() error {
 	bundle := bundledTig()
 	if bundle == "" {
@@ -98,8 +107,7 @@ func installTig() error {
 func windowsOwner(p packageRef, path string) bool {
 	switch p {
 	case gitTig:
-		bundle := bundledTig()
-		return bundle != "" && (sameFile(path, bundle) || matchesLauncher(path, bundle))
+		return isBundledTig(path, bundledTig())
 	case c3Zip:
 		return sameFile(path, c3Exe()) && ownedC3()
 	}

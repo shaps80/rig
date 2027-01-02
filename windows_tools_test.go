@@ -47,11 +47,20 @@ func TestBundledTig(t *testing.T) {
 		t.Fatal(gitTigPath(git))
 	}
 	putConfig(t, tigLauncher(), launcherBody(bundle))
-	if !matchesLauncher(tigLauncher(), bundle) {
-		t.Fatal("expected launcher")
+	shim := filepath.Join(dir, "Git", "cmd", "tig.exe")
+	other := filepath.Join(dir, "Other", "cmd", "tig.exe")
+	putConfig(t, shim, "shim")
+	putConfig(t, other, "shim")
+	for _, path := range []string{bundle, shim, tigLauncher()} {
+		if !isBundledTig(path, bundle) {
+			t.Fatal("expected bundled tig", path)
+		}
+	}
+	if isBundledTig(other, bundle) || isBundledTig(shim, "") {
+		t.Fatal("accepted unrelated shim or missing bundle")
 	}
 	putConfig(t, tigLauncher(), "custom")
-	if matchesLauncher(tigLauncher(), bundle) {
+	if isBundledTig(tigLauncher(), bundle) {
 		t.Fatal("accepted custom launcher")
 	}
 }
