@@ -192,7 +192,6 @@ func (m *Machine) connect(install bool) error {
 
 type Request struct {
 	Command   string
-	Save      Selection
 	Ownership Selection
 	Reviewed  map[string]ownership `json:",omitempty"`
 	Upgrade   string
@@ -224,10 +223,10 @@ type Report struct {
 
 func inspect(q Request) (Report, error) {
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: version, ProviderChecks: true}
-	if q.Update != nil && (q.Command != "update" || q.Install != nil || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
+	if q.Update != nil && (q.Command != "update" || q.Install != nil || q.Upgrade != "" || q.Ownership != nil) {
 		return r, fmt.Errorf("invalid update request")
 	}
-	if q.Install != nil && (q.Command != "install" || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
+	if q.Install != nil && (q.Command != "install" || q.Upgrade != "" || q.Ownership != nil) {
 		return r, fmt.Errorf("invalid install request")
 	}
 	if q.Upgrade != "" {
@@ -250,9 +249,6 @@ func inspect(q Request) (Report, error) {
 			if err != nil {
 				return r, err
 			}
-		}
-		if q.Save != nil || q.Command == "tools manage" {
-			return r, fmt.Errorf("update Rig on the requesting machine")
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)

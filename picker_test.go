@@ -134,7 +134,7 @@ func TestPickerViewport(t *testing.T) {
 func TestInstallReviewRequired(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, q := range []Request{{Command: "install", Ownership: Selection{"git": true}}, {Command: "install", Save: Selection{"git": true}}, {Command: "tools", Ownership: Selection{}}} {
+	for _, q := range []Request{{Command: "install", Ownership: Selection{"git": true}}, {Command: "tools", Ownership: Selection{}}} {
 		if _, err := inspect(q); err == nil {
 			t.Fatal("accepted unreviewed request", q)
 		}

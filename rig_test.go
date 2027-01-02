@@ -14,12 +14,12 @@ import (
 )
 
 func TestCommands(t *testing.T) {
-	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "office"}} {
+	for _, args := range [][]string{{"status", "all"}, {"tools"}, {"tools", "office"}, {"sync", "local"}, {"doctor", "all"}, {"update", "self", "all"}, {"install", "office"}} {
 		if _, err := parseArgs(args); err != nil {
 			t.Error(args, err)
 		}
 	}
-	for _, args := range [][]string{{"install", "all"}, {"tools", "manage"}, {"install", "--dryrun"}, {"install", "--non-interactive"}, {"status", "--refresh"}, {"wrong"}, {"sync", "one", "two"}} {
+	for _, args := range [][]string{{"install", "all"}, {"install", "--dryrun"}, {"install", "--non-interactive"}, {"status", "--refresh"}, {"wrong"}, {"sync", "one", "two"}} {
 		if _, err := parseArgs(args); err == nil {
 			t.Error("accepted", args)
 		}

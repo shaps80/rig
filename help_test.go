@@ -29,7 +29,7 @@ func TestHelp(t *testing.T) {
 	if err != nil || !strings.HasPrefix(text, "Rig "+version+"\n\nUSAGE:") {
 		t.Fatal(text, err)
 	}
-	if strings.Contains(text, "tools manage") || strings.Count(text, "update self") != 1 || !strings.HasSuffix(text, "\n\nRun 'rig update self' to update Rig itself.\n") {
+	if strings.Count(text, "update self") != 1 || !strings.HasSuffix(text, "\n\nRun 'rig update self' to update Rig itself.\n") {
 		t.Fatal(text)
 	}
 	for _, c := range commands {
@@ -48,6 +48,9 @@ func TestHelp(t *testing.T) {
 		if strings.Contains(sub, "--dryrun") || strings.Contains(sub, "'all'") == (c.name == "install") {
 			t.Fatal(sub)
 		}
+	}
+	if tools, err := helpText("tools"); err != nil || strings.Contains(tools, "[subcommand]") {
+		t.Fatal(tools, err)
 	}
 	if _, err = helpText("unknown"); err == nil {
 		t.Fatal("unknown command accepted")

@@ -21,11 +21,7 @@ func parseArgs(args []string) (options, error) {
 	}
 	o.command = args[0]
 	switch o.command {
-	case "install", "status", "sync", "doctor":
-	case "tools":
-		if len(args) > 1 && args[1] == "manage" {
-			return o, fmt.Errorf("use '%s' to manage tools", paint("32", "rig install"))
-		}
+	case "install", "tools", "status", "sync", "doctor":
 	case "update":
 		if len(args) > 1 && args[1] == "self" {
 			o.command = "update self"

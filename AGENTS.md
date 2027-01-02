@@ -4,6 +4,8 @@ Write every README, help screen, prompt, diagnostic, installer message and relea
 
 ## CLI conventions
 
+During early development, remove retired commands and their worker handling when changing the CLI. Omit compatibility aliases and migration messages unless explicitly requested.
+
 Use the closest existing command as the reference. Extend shared renderers when a pattern changes and check every caller. Keep command-specific logic focused on the data and actions.
 
 ### Reports and messages
