@@ -212,9 +212,13 @@ func (m menu) View() string {
 		lines = append(lines, m.itemLine(i, w, states[item.id]))
 	}
 	if m.evaluate != nil && len(m.rows) > 0 {
-		footer = checklistFooter(states[m.rows[m.index].id], w, h, keyHints(w, m.action, m.firstInvalid(states) >= 0))
+		action := m.action
+		if m.firstInvalid(states) >= 0 {
+			action = "Review"
+		}
+		footer = checklistFooter(states[m.rows[m.index].id], w, h, keyHints(w, action))
 	} else {
-		footer = []string{"", keyHints(w, "", false)}
+		footer = []string{"", keyHints(w, "")}
 	}
 	// Reserve the footer before slicing the viewport so focus never scrolls
 	// behind the description or shortcuts.
@@ -235,7 +239,7 @@ func (m menu) View() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func keyHints(width int, action string, disabled bool) string {
+func keyHints(width int, action string) string {
 	key := func(name, action string) string {
 		return name + " " + paint("2", action)
 	}
@@ -248,14 +252,6 @@ func keyHints(width int, action string, disabled bool) string {
 		return "↑↓  enter  esc"
 	}
 	toggle, save := key("space", "Toggle"), key("enter", action)
-	enter := "enter"
-	if disabled {
-		enter = paint("2", enter)
-		save = paint("2", "enter "+action)
-		if !colors {
-			save = "enter Review"
-		}
-	}
 	full := strings.Join([]string{move, toggle, save, cancel}, "   ")
 	if ansi.StringWidth(full) <= width {
 		return full
@@ -268,9 +264,9 @@ func keyHints(width int, action string, disabled bool) string {
 		return compact
 	}
 	if width >= 18 {
-		return "↑↓ space " + enter + " esc"
+		return "↑↓ space enter esc"
 	}
-	return "space " + enter + " esc"
+	return "space enter esc"
 }
 
 func divider(width int) string {

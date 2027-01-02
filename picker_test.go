@@ -234,19 +234,20 @@ func TestKeyHints(t *testing.T) {
 		{20, "", "↑↓  enter  esc"},
 		{80, "Install", "↑↓ Move   space Toggle   enter Install   esc Cancel"},
 		{80, "Save", "↑↓ Move   space Toggle   enter Save   esc Cancel"},
+		{36, "Review", "↑↓  space Toggle  enter Review  esc"},
 		{36, "Save", "↑↓  space Toggle  enter Save  esc"},
 		{19, "Save", "↑↓ space enter esc"},
 	} {
 		colors = false
-		if got := keyHints(tc.width, tc.action, false); got != tc.want {
+		if got := keyHints(tc.width, tc.action); got != tc.want {
 			t.Errorf("plain: %q", got)
 		}
 		colors = true
 		want := tc.want
-		for _, action := range []string{"Move", "Select", "Toggle", "Save", "Install", "Cancel"} {
+		for _, action := range []string{"Move", "Select", "Toggle", "Save", "Review", "Install", "Cancel"} {
 			want = strings.ReplaceAll(want, action, "\x1b[2m"+action+"\x1b[0m")
 		}
-		if got := keyHints(tc.width, tc.action, false); got != want {
+		if got := keyHints(tc.width, tc.action); got != want {
 			t.Errorf("styled: %q", got)
 		}
 	}
@@ -314,7 +315,7 @@ func TestManageInvalidChoice(t *testing.T) {
 			t.Fatal(view)
 		}
 		key(tea.KeySpace)
-		if !strings.Contains(p.View(), paint("2", "[!]")) || strings.Contains(p.View(), "\x1b[33m") || !strings.Contains(p.View(), paint("2", "enter Save")) {
+		if !strings.Contains(p.View(), paint("2", "[!]")) || strings.Contains(p.View(), "\x1b[33m") || !strings.Contains(p.View(), "enter "+paint("2", "Review")) {
 			t.Fatal(p.View())
 		}
 		if width == 90 {
@@ -324,7 +325,7 @@ func TestManageInvalidChoice(t *testing.T) {
 			}
 		}
 		key(tea.KeyDown)
-		if !strings.Contains(p.View(), paint("2", "enter Save")) {
+		if !strings.Contains(p.View(), "enter "+paint("2", "Review")) {
 			t.Fatal("Save enabled on another row")
 		}
 		key(tea.KeyEnter)
