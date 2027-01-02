@@ -217,7 +217,7 @@ func TestManageTree(t *testing.T) {
 	if p.choices["git"] {
 		t.Fatal("Git should unlock once every parent is deselected")
 	}
-	if !strings.Contains(ansi.Strip(p.View()), "Version control\n  Installed • Unmanaged\n\n\n  ↑↓") {
+	if !strings.Contains(ansi.Strip(p.View()), "Version control\n  Installed • Unmanaged\n\n  Run 'rig update' to apply.") {
 		t.Fatal(p.View())
 	}
 }
@@ -358,5 +358,56 @@ func TestInvalidRequiredTool(t *testing.T) {
 	p = next.(menu)
 	if p.accepted || p.rows[p.index].id != "git" || !strings.Contains(ansi.Strip(p.View()), "Required by tig.") {
 		t.Fatal(p.View())
+	}
+}
+
+func TestPendingManagementHint(t *testing.T) {
+	old := colors
+	defer func() { colors = old }()
+	r := windowsReport(t)
+	r.Providers = map[string]ownership{"gh": {Detail: "WinGet"}, "c3": {Problem: "Unknown provider", Path: "~/bin/c3c"}}
+	for _, width := range []int{39, 90} {
+		colors = true
+		p := newPicker(r, manageChoices)
+		p.width = width
+		selectRow := func(id string) {
+			for i, v := range p.rows {
+				if v.id == id {
+					p.index = i
+					return
+				}
+			}
+			t.Fatal(id)
+		}
+		toggle := func() { p.Update(tea.KeyMsg{Type: tea.KeySpace}) }
+		check := func(want bool) {
+			t.Helper()
+			if v := p.View(); strings.Contains(v, "Run '"+paint("32", "rig update")+"' to apply.") != want {
+				t.Fatal(v)
+			}
+		}
+		selectRow("gh")
+		check(false)
+		toggle()
+		check(true)
+		selectRow("c3")
+		check(true)
+		toggle()
+		check(false)
+		if !strings.Contains(p.View(), "Uninstall") {
+			t.Fatal(p.View())
+		}
+		toggle()
+		selectRow("gh")
+		check(true)
+		toggle()
+		check(false)
+		r.Managed["gh"] = true
+		p = newPicker(r, manageChoices)
+		p.width = width
+		selectRow("gh")
+		toggle()
+		check(true)
+		delete(r.Managed, "gh")
 	}
 }

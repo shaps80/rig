@@ -132,13 +132,9 @@ func newPicker(r Report, mode pickerMode) menu {
 	} else {
 		ui.action = "Save"
 	}
-	reserveWarnings := false
 	if manage {
 		for i, item := range ui.rows {
 			info := r.Providers[item.id]
-			if info.Problem != "" {
-				reserveWarnings = true
-			}
 			if strings.HasPrefix(info.Approval, "system:") {
 				ui.rows[i].label += paint("2", "  System → Homebrew")
 			}
@@ -151,9 +147,10 @@ func newPicker(r Report, mode pickerMode) menu {
 	ui.evaluate = func(s Selection) map[string]itemState {
 		reasons := r.Manifest.reasons(s)
 		states := map[string]itemState{}
+		changed := false
 		for id := range visible {
 			tool := r.Manifest.Tools[id]
-			state := itemState{detail: tool.Description, reserveWarnings: reserveWarnings}
+			state := itemState{detail: tool.Description, reserveWarnings: manage}
 			if mode == installChoices && r.Managers != nil {
 				ref, problem := resolvePackage(r.OS, tool.Providers[r.OS], r.Managers)
 				state.description = tool.Description
@@ -165,6 +162,7 @@ func newPicker(r Report, mode pickerMode) menu {
 			}
 			if manage {
 				state.description = state.detail
+				changed = changed || s[id] != r.Managed[id]
 			}
 			parents := reasons[id]
 			switch {
@@ -201,6 +199,13 @@ func newPicker(r Report, mode pickerMode) menu {
 				}
 			}
 			states[id] = state
+		}
+		if changed && ui.firstInvalid(states) < 0 {
+			hint := "Run '" + paint("32", "rig update") + "' to apply."
+			for id, state := range states {
+				state.guidance = hint
+				states[id] = state
+			}
 		}
 		return states
 	}

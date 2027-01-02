@@ -299,8 +299,18 @@ func checklistFooter(state itemState, w, h int, hints string) []string {
 			}
 		}
 		if state.warning == "" {
-			add(state.description, min(2, rows-1), true)
-			add(state.detail, rows-len(lines), true)
+			available := rows
+			if state.guidance != "" {
+				available = max(1, rows-2)
+			}
+			add(state.description, min(2, available-1), true)
+			add(state.detail, available-len(lines), true)
+			if state.guidance != "" {
+				if len(lines)+1 < rows {
+					lines = append(lines, "")
+				}
+				add(state.guidance, rows-len(lines), false)
+			}
 		} else {
 			height := func(text string) int {
 				if text == "" {
