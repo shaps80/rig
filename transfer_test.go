@@ -18,6 +18,8 @@ func TestTransferMeasurements(t *testing.T) {
 		{"apt", " 24% [1 fd-find 2 KB/9 KB]", .24},
 		{"winget", "512 KB / 1 MB", .5},
 		{"winget", "Waiting for source", -1},
+		{"omz", "Receiving objects:  65% (13/20)", .65},
+		{"omz", "remote: Compressing objects: 100%", -1},
 	} {
 		v, ok := transferFraction(tc.manager, tc.line)
 		if ok != (tc.want >= 0) || ok && math.Abs(v-tc.want) > .00001 {

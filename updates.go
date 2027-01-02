@@ -156,6 +156,10 @@ func (p packageRef) offer(id, current, out string) (string, string) {
 	return target, ""
 }
 
+func (t Tool) canUpdate(id string) bool {
+	return t.Provider == "omz" || (binaries[id] != "" && t.Command == binaries[id])
+}
+
 func (r Report) updateStep(id, current string) packageStep {
 	step := packageStep{ID: id, Current: current}
 	info := r.owner(id)
@@ -168,7 +172,7 @@ func (r Report) updateStep(id, current string) packageStep {
 		return step
 	}
 	tool := r.Manifest.Tools[id]
-	if !r.Managed[id] || !r.Found[id] || !r.Manifest.supported(id, r.OS) || current == "" || binaries[id] == "" || tool.Command != binaries[id] {
+	if !r.Managed[id] || !r.Found[id] || !r.Manifest.supported(id, r.OS) || current == "" || !tool.canUpdate(id) {
 		step.Blocked = "No verified package"
 		return step
 	}
@@ -178,8 +182,12 @@ func (r Report) updateStep(id, current string) packageStep {
 			return step
 		}
 	}
-	if strings.HasPrefix(info.Approval, "swiftly:") {
-		step.Package = packageRef{"swiftly", id}
+	if tool.Provider == "omz" || strings.HasPrefix(info.Approval, "swiftly:") {
+		if tool.Provider == "omz" {
+			step.Package = omzPackage
+		} else {
+			step.Package = packageRef{"swiftly", id}
+		}
 		v, ok := r.Versions[id]
 		if !ok {
 			v = ToolVersion{Installed: current, Latest: remoteVersion(id, current)}
@@ -191,7 +199,7 @@ func (r Report) updateStep(id, current string) packageStep {
 		}
 		return step
 	}
-	step.Package, step.Blocked = resolvePackage(r.OS, tool.Providers[r.OS], r.Managers)
+	step.Package, step.Blocked = r.resolve(id)
 	if strings.HasPrefix(info.Approval, "system:") {
 		step.System = true
 		return step
@@ -223,7 +231,7 @@ func (r Report) updatePlan() []packageStep {
 			return
 		}
 		v := r.Versions[id]
-		if r.Manifest.Tools[id].Providers[r.OS] == "" && id != "swift" && id != "swiftly" {
+		if r.Manifest.Tools[id].Provider == "" && r.Manifest.Tools[id].Providers[r.OS] == "" && id != "swift" && id != "swiftly" {
 			if v.newer() {
 				plan = append(plan, packageStep{ID: id, Blocked: r.owner(id).message()})
 			}
@@ -248,20 +256,36 @@ func (r Report) updatePlan() []packageStep {
 }
 
 func (r Report) applyUpdate(s packageStep, progress progressFunc) (Report, error) {
-	if !r.Managed[s.ID] || !r.Found[s.ID] || (s.Target == "" && !s.System) || s.Blocked != "" || binaries[s.ID] == "" || r.Manifest.Tools[s.ID].Command != binaries[s.ID] {
+	tool := r.Manifest.Tools[s.ID]
+	omz := tool.Provider == "omz"
+	if !r.Managed[s.ID] || !r.Found[s.ID] || (s.Target == "" && !s.System) || s.Blocked != "" || !tool.canUpdate(s.ID) {
 		return Report{}, fmt.Errorf("tool unavailable or unmanaged")
 	}
-	current := localVersion(s.ID, "")
-	if !s.System && matchesVersion(s.ID, current, s.Target) && r.owner(s.ID).Problem == "" {
+	dir := ""
+	if omz {
+		dir = checkouts()["omz"]
+	}
+	current := localVersion(s.ID, dir)
+	currentMatches := current == s.Target
+	if !omz {
+		currentMatches = matchesVersion(s.ID, current, s.Target)
+	}
+	if !s.System && currentMatches && r.owner(s.ID).Problem == "" {
 		return Report{Reused: true}, nil
 	}
 	if current != s.Current || r.updateStep(s.ID, current) != s {
 		return Report{}, fmt.Errorf("update changed, review again")
 	}
-	if err := s.Package.apply(s.Target, progress); err != nil {
+	if err := s.apply(progress); err != nil {
 		return Report{}, err
 	}
-	after := localVersion(s.ID, "")
+	after := localVersion(s.ID, dir)
+	if omz {
+		if after != s.Target {
+			return Report{}, fmt.Errorf("could not verify Oh My Zsh revision")
+		}
+		return Report{Installed: shortVersion(after)}, nil
+	}
 	if s.System {
 		path, err := executable(s.ID, binaries[s.ID])
 		if err != nil || after == "" || !knownPackage(s.Package, s.ID, path) {

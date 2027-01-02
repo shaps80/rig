@@ -40,7 +40,7 @@ func installationPlan(r Report) []packageStep {
 		}
 		if !r.Found[id] {
 			if step.Blocked == "" {
-				step.Package, step.Blocked = resolvePackage(r.OS, t.Providers[r.OS], r.Managers)
+				step.Package, step.Blocked = r.resolve(id)
 			}
 			steps = append(steps, step)
 		}

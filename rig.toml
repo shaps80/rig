@@ -70,6 +70,7 @@ config = "zsh"
 providers = { darwin = "brew:zsh", linux = "apt:zsh" }
 
 [tools.omz]
+provider = "omz"
 name = "Oh My Zsh"
 description = "Shell plugins and themes"
 dependencies = ["zsh", "git"]

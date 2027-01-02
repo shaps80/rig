@@ -154,6 +154,14 @@ func (o ownership) message() string {
 
 func (o ownership) guidance() string {
 	switch o.Problem {
+	case "Installation path in use":
+		return "Check the directory before installing Oh My Zsh."
+	case "Unverified Oh My Zsh checkout":
+		return "Check the Git origin and Oh My Zsh files."
+	case "Expected the master branch":
+		return "Check the active branch before enabling updates."
+	case "Git unavailable":
+		return "Install Git and try again."
 	case "Unknown provider":
 		if strings.HasPrefix(o.Path, "/usr/bin/") || strings.HasPrefix(o.Path, "/bin/") {
 			return "Keep the system copy and check your PATH."
@@ -174,8 +182,11 @@ func (o ownership) guidance() string {
 
 func (r Report) owner(id string) ownership {
 	t := r.Manifest.Tools[id]
+	if t.Provider == "omz" {
+		return omzOwner(checkouts()["omz"], r.Found[id])
+	}
 	if !r.Found[id] {
-		_, problem := resolvePackage(r.OS, t.Providers[r.OS], r.Managers)
+		_, problem := r.resolve(id)
 		return ownership{Detail: "Not installed", Problem: problem}
 	}
 	if t.Command == "" {
@@ -195,7 +206,7 @@ func (r Report) owner(id string) ownership {
 	if t.Providers[r.OS] == "" {
 		return ownership{Problem: "No package configured", Path: displayPath(path)}
 	}
-	p, problem := resolvePackage(r.OS, t.Providers[r.OS], r.Managers)
+	p, problem := r.resolve(id)
 	if problem != "" {
 		return ownership{Problem: problem, Path: displayPath(path)}
 	}

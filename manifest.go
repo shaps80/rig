@@ -23,6 +23,7 @@ type Tool struct {
 	Command      string            `toml:"command"`
 	Dependencies []string          `toml:"dependencies"`
 	Platforms    []string          `toml:"platforms"`
+	Provider     string            `toml:"provider"`
 	Providers    map[string]string `toml:"providers"`
 	Config       string            `toml:"config"`
 }
@@ -59,6 +60,9 @@ func parse(data []byte) (Manifest, error) {
 		if !identifier.MatchString(id) || t.Name == "" || t.Description == "" {
 			return fmt.Errorf("invalid tool %q", id)
 		}
+		if t.Provider != "" && (id != "omz" || t.Provider != "omz" || t.Command != "" || len(t.Providers) > 0) {
+			return fmt.Errorf("invalid built-in provider for %s", id)
+		}
 		seen[id] = 1
 		for _, dep := range t.Dependencies {
 			if err := visit(dep); err != nil {
@@ -85,6 +89,9 @@ func (m Manifest) ids() []string {
 }
 func (m Manifest) supported(id, platform string) bool {
 	t := m.Tools[id]
+	if t.Provider == "omz" && platform != "darwin" && platform != "linux" {
+		return false
+	}
 	ok := len(t.Platforms) == 0
 	for _, p := range t.Platforms {
 		if p == platform {

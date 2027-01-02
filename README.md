@@ -32,6 +32,12 @@ Rig installs dependencies first and verifies each new tool before marking it as 
 
 The default environment installs Neovim through the platform package manager. Your Neovim configuration handles LazyVim, lazy.nvim and plugins.
 
+### Oh My Zsh
+
+On macOS and Linux, select Oh My Zsh in `rig install` for a fresh installation or in `rig tools manage` to adopt an existing official Git checkout. Rig checks `$ZSH` when it is an absolute path and otherwise uses `~/.oh-my-zsh`. The installer keeps your login shell and existing `.zshrc`. It creates a starter file only if one is missing.
+
+`rig update` fast-forwards the official `master` branch. Tracked edits, diverging history and conflicting local files stop the update. Your Git remote and custom themes stay in place.
+
 ### Manage existing tools
 
 ```sh
@@ -103,7 +109,23 @@ description = "Interactive Git browser"
 command = "tig"
 providers = { darwin = "brew:tig", linux = "apt:tig" }
 dependencies = ["git"]
+
+[tools.zsh]
+name = "Zsh"
+command = "zsh"
+description = "Interactive shell"
+platforms = ["darwin", "linux"]
+providers = { darwin = "brew:zsh", linux = "apt:zsh" }
+
+[tools.omz]
+name = "Oh My Zsh"
+description = "Shell plugins and themes"
+provider = "omz"
+dependencies = ["zsh", "git"]
+platforms = ["darwin", "linux"]
 ```
+
+`provider = "omz"` selects the install and update scripts embedded in Rig for Oh My Zsh.
 
 Tool IDs are unique within the manifest. Dependencies reference IDs. Missing IDs and cycles are errors. Use `platforms = ["darwin", "linux", "windows"]` to restrict support. Version checks use the built-in tool IDs and their standard commands. Rig checks whether custom commands exist without running them.
 

@@ -152,7 +152,7 @@ func newPicker(r Report, mode pickerMode) menu {
 			tool := r.Manifest.Tools[id]
 			state := itemState{detail: tool.Description, reserveWarnings: manage}
 			if mode == installChoices && r.Managers != nil {
-				ref, problem := resolvePackage(r.OS, tool.Providers[r.OS], r.Managers)
+				ref, problem := r.resolve(id)
 				state.description = tool.Description
 				if problem != "" {
 					state.detail = problem

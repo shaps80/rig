@@ -38,7 +38,14 @@ func transferFraction(manager, line string) (float64, bool) {
 			return min(1, size(match[1], match[2])/total), true
 		}
 	}
-	if manager == "apt" || manager == "winget" {
+	if manager == "omz" {
+		var receiving bool
+		line, receiving = strings.CutPrefix(line, "Receiving objects:")
+		if !receiving {
+			return 0, false
+		}
+	}
+	if manager == "apt" || manager == "winget" || manager == "omz" {
 		if match := transferPercent.FindStringSubmatch(line); match != nil {
 			n, _ := strconv.ParseFloat(match[1], 64)
 			if n <= 100 {

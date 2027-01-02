@@ -18,7 +18,7 @@ const installTimeout = 10 * time.Minute
 // Manifest values select a package, never an executable or shell fragment.
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+@-]*$`)
 var managers = map[string]string{"brew": "brew", "apt": "apt-get", "winget": "winget"}
-var managerNames = map[string]string{"swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
+var managerNames = map[string]string{"omz": "Git", "swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
 
 func availableManagers() Selection {
 	available := Selection{}
@@ -30,6 +30,17 @@ func availableManagers() Selection {
 }
 
 type packageRef struct{ Manager, Name string }
+
+func (r Report) resolve(id string) (packageRef, string) {
+	t := r.Manifest.Tools[id]
+	if t.Provider == "omz" {
+		if r.OS != "darwin" && r.OS != "linux" {
+			return packageRef{}, "Unsupported package manager"
+		}
+		return omzPackage, ""
+	}
+	return resolvePackage(r.OS, t.Providers[r.OS], r.Managers)
+}
 
 func resolvePackage(platform, spec string, available Selection) (packageRef, string) {
 	manager, name, ok := strings.Cut(spec, ":")
@@ -99,10 +110,17 @@ func (p packageRef) packageCommand(ctx context.Context, target string) (*exec.Cm
 	return cmd, nil
 }
 
-func (p packageRef) apply(target string, progress progressFunc) error {
+func (s packageStep) apply(progress progressFunc) error {
+	p := s.Package
 	ctx, cancel := context.WithTimeout(context.Background(), installTimeout)
 	defer cancel()
-	cmd, err := p.packageCommand(ctx, target)
+	var cmd *exec.Cmd
+	var err error
+	if p == omzPackage {
+		cmd, err = omzCommand(ctx, s.Current, s.Target)
+	} else {
+		cmd, err = p.packageCommand(ctx, s.Target)
+	}
 	if err != nil {
 		return err
 	}
@@ -130,7 +148,7 @@ func (p packageRef) apply(target string, progress progressFunc) error {
 // A client can request a planned package, never a free-form command.
 func (r Report) installStep(request packageStep, progress progressFunc) (Report, error) {
 	t, exists := r.Manifest.Tools[request.ID]
-	if !exists || t.Command == "" || !r.Manifest.supported(request.ID, runtime.GOOS) {
+	if !exists || (t.Command == "" && t.Provider != "omz") || !r.Manifest.supported(request.ID, runtime.GOOS) {
 		return Report{}, fmt.Errorf("tool unavailable")
 	}
 	if r.Found[request.ID] {
@@ -145,14 +163,23 @@ func (r Report) installStep(request packageStep, progress progressFunc) (Report,
 				return Report{}, fmt.Errorf("missing %s", r.Manifest.Tools[dep].Name)
 			}
 		}
-		if err := step.Package.apply("", progress); err != nil {
+		if err := step.apply(progress); err != nil {
 			return Report{}, err
 		}
 		if !detect(r.Manifest, checkouts())[step.ID] {
-			return Report{}, fmt.Errorf("could not find %s after installation", t.Command)
+			return Report{}, fmt.Errorf("could not find %s after installation", step.ID)
 		}
 		installed := "Installed"
-		if binaries[step.ID] == t.Command {
+		approval := ""
+		if step.Package == omzPackage {
+			dir := checkouts()["omz"]
+			info := omzOwner(dir, true)
+			sha := localVersion("omz", dir)
+			if info.Problem != "" || !revision.MatchString(sha) {
+				return Report{}, fmt.Errorf("could not verify Oh My Zsh at %s", dir)
+			}
+			installed, approval = shortVersion(sha), info.Approval
+		} else if binaries[step.ID] == t.Command {
 			v := localVersion(step.ID, "")
 			if v == "" {
 				return Report{}, fmt.Errorf("could not verify %s version", t.Command)
@@ -165,6 +192,12 @@ func (r Report) installStep(request packageStep, progress progressFunc) (Report,
 		}
 		managed.Choices[step.ID] = true
 		delete(managed.Approved, step.ID)
+		if approval != "" {
+			if managed.Approved == nil {
+				managed.Approved = map[string]string{}
+			}
+			managed.Approved[step.ID] = approval
+		}
 		if err := r.Manifest.saveManagement(managed); err != nil {
 			return Report{}, fmt.Errorf("installed, but could not save management settings: %w", err)
 		}
