@@ -7,9 +7,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const brewInfo = `{"formulae":[{"name":"gh","outdated":true,"installed":[{"version":"2.0.0_1"}],"versions":{"stable":"2.1.0"}}]}`
@@ -52,7 +49,19 @@ func TestUpdateWorker(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX fixture")
 	}
-	dir := t.TempDir()
+	base := t.TempDir()
+	dir := filepath.Join(base, "bin")
+	opt := filepath.Join(base, "opt", "gh", "bin")
+	if err := os.MkdirAll(opt, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "gh"), filepath.Join(opt, "gh")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", "")
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("XDG_STATE_HOME", dir)
@@ -115,8 +124,9 @@ providers={darwin="brew:gh",linux="brew:gh"}`), 0600); err != nil {
 	if localVersion("gh", "") != "2.0.0" {
 		t.Fatal("premature upgrade")
 	}
+	r.Updates = steps
 	out := renderOutput(t, func() {
-		if err := runSteps(Machine{}, r, steps, true); err != nil {
+		if err := runUpdates(Machine{}, r); err != nil {
 			t.Error(err)
 		}
 	})
@@ -129,59 +139,20 @@ providers={darwin="brew:gh",linux="brew:gh"}`), 0600); err != nil {
 }
 
 func TestUpdateReview(t *testing.T) {
-	prev := interactive
-	interactive = false
-	defer func() { interactive = prev }()
-	r := Report{OS: "darwin", Manifest: Manifest{Tools: map[string]Tool{"gh": {Name: "GitHub CLI"}, "fd": {Name: "fd"}, "rex": {Name: "Rex"}}}, Managers: Selection{"brew": true}, Found: Selection{"gh": true, "fd": true, "rex": true}, Managed: Selection{"gh": true, "rex": true}, Versions: map[string]ToolVersion{"fd": {Installed: "1.0.0", Latest: "2.0.0"}}, Updates: []packageStep{{ID: "gh", Package: packageRef{"brew", "gh"}, Current: "2.0.0", Target: "2.1.0"}, {ID: "rex", Blocked: "No package configured"}}}
+	r := Report{OS: "darwin", Manifest: Manifest{Tools: map[string]Tool{"gh": {Name: "GitHub CLI"}, "fd": {Name: "fd"}, "rex": {Name: "Rex"}}}, Managers: Selection{"brew": true}, Found: Selection{"gh": true, "fd": true, "rex": true}, Managed: Selection{"gh": true, "rex": true}, Versions: map[string]ToolVersion{"fd": {Installed: "1.0.0", Latest: "2.0.0"}}, Updates: []packageStep{{ID: "gh", Failure: "Unknown provider • /custom/gh"}, {ID: "rex", Blocked: "No package configured"}}}
 	display := func() string {
 		return renderOutput(t, func() {
-			if err := reviewUpdates(Machine{}, r); err != nil {
+			if err := runUpdates(Machine{}, r); err != errReported {
 				t.Error(err)
 			}
 		})
 	}
 	out := display()
-	if !strings.Contains(out, "Unmanaged updates\n  ↑ fd") || !strings.Contains(out, "Managed tools skipped\n  ○ Rex") || !strings.Contains(out, "Available updates\n  ↑ GitHub CLI") {
+	if !strings.Contains(out, "Unmanaged updates\n  ↑ fd") || !strings.Contains(out, "Managed tools skipped\n  ○ Rex") || !strings.Contains(out, "✗ GitHub CLI") || !strings.Contains(out, "/custom/gh") {
 		t.Fatal(out)
 	}
 	r.Managed["fd"] = true
 	if out := display(); strings.Contains(out, "package manager or installer") {
 		t.Fatal(out)
-	}
-	m := updatePicker(r, r.Updates[:1])
-	for _, w := range []int{32, 80} {
-		m.width = w
-		for _, l := range strings.Split(m.View(), "\n") {
-			if ansi.StringWidth(l) > w {
-				t.Fatal(l)
-			}
-		}
-	}
-	m.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if m.choices["gh"] || !r.Managed["gh"] {
-		t.Fatal("toggle changed ownership")
-	}
-	end, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if end.(menu).accepted {
-		t.Fatal("cancel accepted")
-	}
-}
-
-func TestUpdateDependencyToggle(t *testing.T) {
-	r := Report{Manifest: Manifest{Tools: map[string]Tool{"git": {Name: "Git"}, "tig": {Name: "Tig", Dependencies: []string{"git"}}}}}
-	m := updatePicker(r, []packageStep{{ID: "git"}, {ID: "tig"}})
-	toggle := func(i int) { m.index = i; m.Update(tea.KeyMsg{Type: tea.KeySpace}) }
-	toggle(0)
-	if !m.choices["git"] || !m.evaluate(m.choices)["git"].locked {
-		t.Fatal("required upgrade unlocked")
-	}
-	toggle(1)
-	toggle(0)
-	if m.choices["git"] {
-		t.Fatal("dependency locked after deselection")
-	}
-	toggle(1)
-	if !m.choices["git"] {
-		t.Fatal("dependency not restored")
 	}
 }

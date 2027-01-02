@@ -44,7 +44,7 @@ description = "Find files by name"
 providers = { darwin = "brew:fd", linux = "apt:fd-find", windows = "winget:sharkdp.fd" }
 
 [tools.tig]
-name = "Tig"
+name = "tig"
 description = "Interactive Git browser"
 command = "tig"
 dependencies = ["git"]

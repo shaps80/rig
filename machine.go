@@ -194,6 +194,7 @@ type Request struct {
 	Command   string
 	Save      Selection
 	Ownership Selection
+	Reviewed  map[string]ownership `json:",omitempty"`
 	Upgrade   string
 	Install   *packageStep
 	Update    *packageStep
@@ -202,9 +203,12 @@ type Request struct {
 }
 type Report struct {
 	OS, Arch, Version string
+	ProviderChecks    bool `json:",omitempty"`
 	Manifest          Manifest
 	Selected          Selection
 	Managed           Selection
+	Providers         map[string]ownership `json:",omitempty"`
+	approved          map[string]string
 	Found             map[string]bool
 	Release           Release
 	Live              bool
@@ -218,7 +222,7 @@ type Report struct {
 }
 
 func inspect(q Request) (Report, error) {
-	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: version}
+	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH, Version: version, ProviderChecks: true}
 	if q.Update != nil && (q.Command != "update" || q.Install != nil || q.Upgrade != "" || q.Ownership != nil || q.Save != nil) {
 		return r, fmt.Errorf("invalid update request")
 	}
@@ -238,22 +242,26 @@ func inspect(q Request) (Report, error) {
 		if err != nil {
 			return r, err
 		}
-		if q.Ownership != nil {
-			if q.Command != "tools manage" {
-				return r, fmt.Errorf("invalid ownership request")
-			}
-			m.includeRequired(q.Ownership)
-			return r, m.saveChoices(q.Ownership, "managed")
-		}
 		if q.Save != nil {
 			return r, m.saveChoices(q.Save, "selections")
 		}
-		r.Managed, err = m.managed()
+		saved, err := m.management()
+		r.Managed, r.approved = saved.Choices, saved.Approved
 		if err != nil {
 			return r, err
 		}
 		paths := checkouts()
 		r.Found = detect(m, paths)
+		if q.Command == "tools manage" || q.Ownership != nil {
+			if q.Command != "tools manage" {
+				return r, fmt.Errorf("invalid ownership request")
+			}
+			r.Managers = availableManagers()
+			if q.Ownership != nil {
+				return r, r.saveOwnership(q.Ownership, q.Reviewed)
+			}
+			r.Providers = r.ownershipInfo()
+		}
 		if q.Command == "update" || q.Command == "install" {
 			r.Managers = availableManagers()
 			if q.Update != nil {

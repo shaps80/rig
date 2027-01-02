@@ -43,12 +43,12 @@ func TestPickerTree(t *testing.T) {
 		}
 	}
 	git := p.evaluate(p.choices)["git"]
-	if !git.locked || git.detail != "Required by LazyVim and Tig." {
+	if !git.locked || git.detail != "Required by LazyVim and tig." {
 		t.Fatal(git)
 	}
 	p.choices["lazyvim"] = false
 	p.choices["lazy"] = false
-	if got := p.evaluate(p.choices)["git"].detail; got != "Required by Tig." {
+	if got := p.evaluate(p.choices)["git"].detail; got != "Required by tig." {
 		t.Fatal(got)
 	}
 	p.choices["tig"] = false

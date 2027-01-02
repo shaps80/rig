@@ -55,43 +55,48 @@ func executable(id, name string) (string, error) {
 		return exec.LookPath("fdfind")
 	}
 	if runtime.GOOS == "windows" {
-		local, programs := os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles")
-		dirs := []string{filepath.Join(local, "Microsoft", "WinGet", "Links"), filepath.Join(programs, "WinGet", "Links")}
-		// Without symlink support WinGet adds the extracted directory to
-		// future shells' PATH instead of creating a link.
-		if id == "fd" || id == "rg" {
-			pkg := map[string]string{"fd": "sharkdp.fd", "rg": "BurntSushi.ripgrep.MSVC"}[id]
-			for _, root := range []string{filepath.Join(local, "Microsoft"), programs} {
-				if !filepath.IsAbs(root) {
-					continue
-				}
-				base := filepath.Join(root, "WinGet", "Packages", pkg+"_Microsoft.Winget.Source_8wekyb3d8bbwe")
-				dirs = append(dirs, base)
-				entries, _ := os.ReadDir(base)
-				for _, entry := range entries {
-					if entry.IsDir() {
-						dirs = append(dirs, filepath.Join(base, entry.Name()))
-					}
-				}
+		return wingetExecutable(id, name)
+	}
+	return "", err
+}
+
+func wingetExecutable(id, name string) (string, error) {
+	local, programs := os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles")
+	dirs := []string{filepath.Join(local, "Microsoft", "WinGet", "Links"), filepath.Join(programs, "WinGet", "Links")}
+	// Without symlink support WinGet adds the extracted directory to
+	// future shells' PATH instead of creating a link.
+	if id == "fd" || id == "rg" {
+		pkg := map[string]string{"fd": "sharkdp.fd", "rg": "BurntSushi.ripgrep.MSVC"}[id]
+		for _, root := range []string{filepath.Join(local, "Microsoft"), programs} {
+			if !filepath.IsAbs(root) {
+				continue
 			}
-		}
-		switch id {
-		case "gh":
-			dirs = append(dirs, filepath.Join(programs, "GitHub CLI"))
-		case "neovim":
-			dirs = append(dirs, filepath.Join(programs, "Neovim", "bin"))
-		case "git":
-			dirs = append(dirs, filepath.Join(programs, "Git", "cmd"))
-		}
-		for _, dir := range dirs {
-			if filepath.IsAbs(dir) {
-				if file, e := exec.LookPath(filepath.Join(dir, name+".exe")); e == nil {
-					return file, nil
+			base := filepath.Join(root, "WinGet", "Packages", pkg+"_Microsoft.Winget.Source_8wekyb3d8bbwe")
+			dirs = append(dirs, base)
+			entries, _ := os.ReadDir(base)
+			for _, entry := range entries {
+				if entry.IsDir() {
+					dirs = append(dirs, filepath.Join(base, entry.Name()))
 				}
 			}
 		}
 	}
-	return "", err
+	switch id {
+	case "gh":
+		dirs = append(dirs, filepath.Join(programs, "GitHub CLI"))
+	case "neovim":
+		dirs = append(dirs, filepath.Join(programs, "Neovim", "bin"))
+	case "git":
+		dirs = append(dirs, filepath.Join(programs, "Git", "cmd"))
+	}
+	for _, dir := range dirs {
+		if filepath.IsAbs(dir) {
+			if file, e := exec.LookPath(filepath.Join(dir, name+".exe")); e == nil {
+				return file, nil
+			}
+		}
+	}
+	return "", exec.ErrNotFound
 }
 
 func detect(m Manifest, paths map[string]string) map[string]bool {

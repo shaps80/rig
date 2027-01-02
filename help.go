@@ -10,7 +10,7 @@ var commands = []struct{ name, description string }{
 	{"tools", "List tools, installed versions and management status."},
 	{"tools manage", "Choose which tools Rig manages."},
 	{"status", "Check for Rig and tool updates and missing dependencies."},
-	{"update", "Update Rig and selected managed tools."},
+	{"update", "Update Rig and managed tools."},
 	{"update self", "Update only Rig."},
 	{"doctor", "Check dependencies, Git identity and GitHub sign-in."},
 	{"sync", "Check whether dependencies are ready for sync."},

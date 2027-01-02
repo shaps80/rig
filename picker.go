@@ -133,6 +133,14 @@ func newPicker(r Report, mode pickerMode) menu {
 		ui.action = "Save"
 	}
 	if manage {
+		for i, item := range ui.rows {
+			info := r.Providers[item.id]
+			if info.Problem != "" {
+				ui.rows[i].label += "  " + icon("!")
+			} else if strings.HasPrefix(info.Approval, "system:") {
+				ui.rows[i].label += paint("2", "  System → Homebrew")
+			}
+		}
 		// Older preferences could exclude installed dependencies. Complete
 		// the draft without changing saved ownership until the user confirms.
 		r.Manifest.includeRequired(choices)
@@ -171,6 +179,19 @@ func newPicker(r Report, mode pickerMode) menu {
 					ownership = "Managed"
 				}
 				state.detail = availability + " • " + ownership
+			}
+			if info, ok := r.Providers[id]; manage && ok {
+				detail := info.Detail
+				if info.Problem != "" {
+					detail = info.Problem
+				}
+				if state.locked {
+					state.detail = detail + " • " + state.detail
+				} else if s[id] {
+					state.detail = "Managed • " + detail
+				} else {
+					state.detail = "Unmanaged • " + detail
+				}
 			}
 			states[id] = state
 		}

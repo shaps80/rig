@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"regexp"
@@ -159,6 +158,15 @@ func (p packageRef) offer(id, current, out string) (string, string) {
 
 func (r Report) updateStep(id, current string) packageStep {
 	step := packageStep{ID: id, Current: current}
+	info := r.owner(id)
+	if info.Problem != "" {
+		step.Failure = info.Problem
+		return step
+	}
+	if info.Approval != "" && r.approved[id] != info.Approval {
+		step.Blocked = "Review provider"
+		return step
+	}
 	tool := r.Manifest.Tools[id]
 	if !r.Managed[id] || !r.Found[id] || !r.Manifest.supported(id, r.OS) || current == "" || binaries[id] == "" || tool.Command != binaries[id] {
 		step.Blocked = "No verified package"
@@ -170,9 +178,31 @@ func (r Report) updateStep(id, current string) packageStep {
 			return step
 		}
 	}
+	if strings.HasPrefix(info.Approval, "swiftly:") {
+		step.Package = packageRef{"swiftly", id}
+		v, ok := r.Versions[id]
+		if !ok {
+			v = ToolVersion{Installed: current, Latest: remoteVersion(id, current)}
+		}
+		if v.Latest == "" || v.Cached {
+			step.Blocked = "Update check unavailable"
+		} else if v.newer() {
+			step.Target = v.Latest
+		}
+		return step
+	}
 	step.Package, step.Blocked = resolvePackage(r.OS, tool.Providers[r.OS], r.Managers)
+	if strings.HasPrefix(info.Approval, "system:") {
+		step.System = true
+		return step
+	}
 	if step.Blocked == "" {
 		step.Target, step.Blocked = step.Package.candidate(id, current)
+		if step.Blocked == "Installed version differs" || step.Blocked == "Not installed by Homebrew" {
+			path, _ := executable(id, tool.Command)
+			step.Failure = step.Blocked + " • " + displayPath(path)
+			step.Blocked = ""
+		}
 	}
 	return step
 }
@@ -193,13 +223,17 @@ func (r Report) updatePlan() []packageStep {
 			return
 		}
 		v := r.Versions[id]
-		if r.Manifest.Tools[id].Providers[r.OS] == "" {
+		if r.Manifest.Tools[id].Providers[r.OS] == "" && id != "swift" && id != "swiftly" {
 			if v.newer() {
-				plan = append(plan, packageStep{ID: id, Blocked: "No package configured"})
+				plan = append(plan, packageStep{ID: id, Blocked: r.owner(id).Detail})
 			}
 			return
 		}
 		step := r.updateStep(id, v.Installed)
+		if step.Failure != "" || step.System {
+			plan = append(plan, step)
+			return
+		}
 		if step.Target == "" && step.Blocked == "" && v.newer() {
 			step.Blocked = "No newer package available"
 		}
@@ -214,11 +248,11 @@ func (r Report) updatePlan() []packageStep {
 }
 
 func (r Report) applyUpdate(s packageStep, progress progressFunc) (Report, error) {
-	if !r.Managed[s.ID] || !r.Found[s.ID] || s.Target == "" || s.Blocked != "" || binaries[s.ID] == "" || r.Manifest.Tools[s.ID].Command != binaries[s.ID] {
+	if !r.Managed[s.ID] || !r.Found[s.ID] || (s.Target == "" && !s.System) || s.Blocked != "" || binaries[s.ID] == "" || r.Manifest.Tools[s.ID].Command != binaries[s.ID] {
 		return Report{}, fmt.Errorf("tool unavailable or unmanaged")
 	}
 	current := localVersion(s.ID, "")
-	if matchesVersion(s.ID, current, s.Target) {
+	if !s.System && matchesVersion(s.ID, current, s.Target) && r.owner(s.ID).Problem == "" {
 		return Report{Reused: true}, nil
 	}
 	if current != s.Current || r.updateStep(s.ID, current) != s {
@@ -228,62 +262,39 @@ func (r Report) applyUpdate(s packageStep, progress progressFunc) (Report, error
 		return Report{}, err
 	}
 	after := localVersion(s.ID, "")
-	if !matchesVersion(s.ID, after, s.Target) {
+	if s.System {
+		path, err := executable(s.ID, binaries[s.ID])
+		if err != nil || after == "" || !knownPackage(s.Package, s.ID, path) {
+			return Report{}, fmt.Errorf("Homebrew installed but PATH still resolves to %s", path)
+		}
+	} else if !matchesVersion(s.ID, after, s.Target) {
 		return Report{}, fmt.Errorf("could not verify %s after update", s.Target)
+	}
+	if info := r.owner(s.ID); info.Problem != "" {
+		return Report{}, fmt.Errorf("%s", info.Problem)
+	}
+	if err := verifyShell(s.ID); err != nil {
+		return Report{}, err
 	}
 	return Report{Installed: after}, nil
 }
 
-func updatePicker(r Report, steps []packageStep) menu {
-	states := map[string]itemState{}
-	m := menu{title: "Available updates", action: "Update", choices: Selection{}}
-	m.onSelect = func(s Selection, id string) {
-		for dep := range r.Manifest.required(Selection{id: true}) {
-			if _, ok := states[dep]; ok {
-				s[dep] = true
-			}
-		}
-	}
-	m.evaluate = func(s Selection) map[string]itemState {
-		items := maps.Clone(states)
-		for id, parents := range r.Manifest.reasons(s) {
-			if item, ok := items[id]; ok {
-				item.locked = true
-				item.detail = "Required by " + listNames(parents) + ". " + item.detail
-				items[id] = item
-			}
-		}
-		return items
-	}
-	width := 0
-	for _, s := range steps {
-		width = max(width, ansi.StringWidth(r.Manifest.Tools[s.ID].Name))
-	}
-	width = min(width, 20, max(1, contentWidth()/3))
-	for _, s := range steps {
-		t := r.Manifest.Tools[s.ID]
-		name := ansi.Truncate(t.Name, width, "…")
-		from, to := versionPair(s.Current, s.Target, true)
-		label := name + strings.Repeat(" ", width-ansi.StringWidth(name)+2) + from + " " + to
-		m.rows = append(m.rows, row{id: s.ID, label: label})
-		m.choices[s.ID] = true
-		states[s.ID] = itemState{description: t.Description, detail: managerNames[s.Package.Manager] + " • " + s.Current + " → " + s.Target}
-	}
-	return m
-}
-
-func reviewUpdates(host Machine, r Report) error {
-	if r.Managers == nil {
+func runUpdates(host Machine, r Report) error {
+	if r.Managers == nil || (!host.local() && !r.ProviderChecks) {
 		line("!", "Tool updates unavailable")
 		fmt.Println("\n  Run '" + paint("32", "rig update self") + "' on this machine.")
 		return errReported
 	}
 	var steps []packageStep
 	var blocked, unmanaged []string
+	needsReview := false
 	for _, s := range r.Updates {
 		if s.Blocked != "" {
+			if s.Blocked == "Review provider" {
+				needsReview = true
+			}
 			blocked = append(blocked, r.Manifest.Tools[s.ID].Name+" • "+s.Blocked)
-		} else if s.Target != "" && r.Managed[s.ID] {
+		} else if (s.Target != "" || s.System || s.Failure != "") && r.Managed[s.ID] {
 			steps = append(steps, s)
 		}
 	}
@@ -315,34 +326,14 @@ func reviewUpdates(host Machine, r Report) error {
 			line("○", wrapped(msg, contentWidth()-2, 4))
 		}
 	}
+	if needsReview {
+		fmt.Println("\n  Run '" + paint("32", "rig tools manage") + "' to review providers.")
+	}
 	if len(steps) == 0 {
 		if len(blocked) == 0 && len(unmanaged) == 0 && len(missing) == 0 {
 			line("✓", "No managed updates available")
 		}
 		return nil
 	}
-	picker := updatePicker(r, steps)
-	if !interactive {
-		fmt.Println("\n  " + paint("1", picker.title))
-		for _, item := range picker.rows {
-			line("↑", item.label)
-		}
-		fmt.Println("\n  Run '" + paint("32", "rig update") + "' in an interactive terminal.")
-		return nil
-	}
-	_, ok, err := picker.run()
-	if err != nil || !ok {
-		return err
-	}
-	var approved []packageStep
-	for _, s := range steps {
-		if picker.choices[s.ID] {
-			approved = append(approved, s)
-		}
-	}
-	if len(approved) == 0 {
-		line("○", "No updates selected")
-		return nil
-	}
-	return runSteps(host, r, approved, true)
+	return runSteps(host, r, steps, true)
 }

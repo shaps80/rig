@@ -262,7 +262,7 @@ func process(o options, host Machine) error {
 	case "tools":
 		showTools(r)
 	case "tools manage":
-		if r.Managed == nil {
+		if r.Managed == nil || (!host.local() && !r.ProviderChecks) {
 			return fmt.Errorf("run 'rig update self' on this machine to enable tool management")
 		}
 		if !interactive {
@@ -272,7 +272,7 @@ func process(o options, host Machine) error {
 		if !ok {
 			return err
 		}
-		if _, err = host.query(Request{Command: o.command, Ownership: ownership}); err != nil {
+		if _, err = host.query(Request{Command: o.command, Ownership: ownership, Reviewed: r.Providers}); err != nil {
 			return err
 		}
 		line("✓", "Saved")
@@ -315,7 +315,7 @@ func process(o options, host Machine) error {
 			line("!", "Could not check Rig for updates")
 		}
 		if o.command == "update" {
-			return reviewUpdates(host, r)
+			return runUpdates(host, r)
 		}
 	}
 	if o.command != "status" && o.command != "doctor" && !strings.HasPrefix(o.command, "update") && newer && interactive && os.Getenv("RIG_NO_UPDATE_CHECK") == "" {

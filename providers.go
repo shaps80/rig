@@ -18,7 +18,7 @@ const installTimeout = 10 * time.Minute
 // Manifest values select a package, never an executable or shell fragment.
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+@-]*$`)
 var managers = map[string]string{"brew": "brew", "apt": "apt-get", "winget": "winget"}
-var managerNames = map[string]string{"brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
+var managerNames = map[string]string{"swiftly": "Swiftly", "brew": "Homebrew", "apt": "APT", "winget": "WinGet"}
 
 func availableManagers() Selection {
 	available := Selection{}
@@ -71,6 +71,19 @@ func (p packageRef) packageCommand(ctx context.Context, target string) (*exec.Cm
 			name = "sudo"
 		}
 		env = []string{"DEBIAN_FRONTEND=noninteractive"}
+	case "swiftly":
+		if target == "" {
+			return nil, fmt.Errorf("missing Swift release")
+		}
+		name = "swiftly"
+		switch p.Name {
+		case "swiftly":
+			args = []string{"self-update", "--assume-yes"}
+		case "swift":
+			args = []string{"install", target, "--use", "--assume-yes"}
+		default:
+			return nil, fmt.Errorf("unknown Swift tool")
+		}
 	case "winget":
 		args = []string{"install", "--id", p.Name, "--exact", "--source", "winget", "--no-upgrade", "--silent", "--disable-interactivity"}
 		if target != "" {
@@ -146,12 +159,13 @@ func (r Report) installStep(request packageStep, progress progressFunc) (Report,
 			}
 			installed = v
 		}
-		managed, err := r.Manifest.managed()
+		managed, err := r.Manifest.management()
 		if err != nil {
 			return Report{}, err
 		}
-		managed[step.ID] = true
-		if err := r.Manifest.saveChoices(managed, "managed"); err != nil {
+		managed.Choices[step.ID] = true
+		delete(managed.Approved, step.ID)
+		if err := r.Manifest.saveManagement(managed); err != nil {
 			return Report{}, fmt.Errorf("installed, but could not save management settings: %w", err)
 		}
 		return Report{Installed: installed}, nil

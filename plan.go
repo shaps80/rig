@@ -12,6 +12,8 @@ type packageStep struct {
 	Package         packageRef
 	Blocked         string
 	Current, Target string
+	System          bool   `json:",omitempty"`
+	Failure         string `json:",omitempty"`
 }
 
 // Walk through installed parents as well: they may have missing dependencies.
@@ -109,6 +111,9 @@ func runSteps(host Machine, r Report, steps []packageStep, updating bool) error 
 			fmt.Println()
 		}
 		err := withProgress(label, func(progress progressFunc) error {
+			if s.Failure != "" {
+				return fmt.Errorf("%s", s.Failure)
+			}
 			var err error
 			q := Request{Command: "install", Install: &s, progress: progress}
 			if updating {
